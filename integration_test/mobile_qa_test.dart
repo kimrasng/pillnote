@@ -79,6 +79,9 @@ void main() {
       'QA 아침 묶음',
     );
     await _tap(tester, find.widgetWithText(CheckboxListTile, 'QA 테스트약'));
+    // New groups require an explicitly selected common time.
+    await _tap(tester, find.text('시간 추가'));
+    await _tap(tester, find.text('확인'));
     await _tap(tester, find.text('약 묶음 저장'));
     expect(AppServices.instance.medications.getGroups(), hasLength(1));
     expect(AppServices.instance.scheduledDoses(DateTime.now()), hasLength(1));

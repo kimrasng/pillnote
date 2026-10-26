@@ -29,12 +29,14 @@ class ScheduleFields extends StatefulWidget {
     this.unit = '정',
     this.compactPeriod = false,
     this.onUnitChanged,
+    this.onChanged,
   });
   final ScheduleDraft draft;
   final bool showDosage;
   final String unit;
   final bool compactPeriod;
   final ValueChanged<String>? onUnitChanged;
+  final VoidCallback? onChanged;
   @override
   State<ScheduleFields> createState() => _ScheduleFieldsState();
 }
@@ -60,6 +62,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
         }
       }
     });
+    widget.onChanged?.call();
   }
 
   Future<void> _pickTime([String? old]) async {
@@ -79,6 +82,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
         '${picked.hour}:${picked.minute.toString().padLeft(2, '0')}',
       ]);
     });
+    widget.onChanged?.call();
   }
 
   @override
@@ -86,7 +90,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const SectionLabel('복용 시간'),
-      const Text('매일 복용할 시간을 선택하세요.', style: TextStyle(color: muted)),
+      const KoreanText('매일 복용할 시간을 선택하세요.', style: TextStyle(color: muted)),
       const SizedBox(height: 12),
       Wrap(
         spacing: 8,
@@ -96,7 +100,10 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
             (time) => InputChip(
               label: Text(time),
               onPressed: () => _pickTime(time),
-              onDeleted: () => setState(() => draft.times.remove(time)),
+              onDeleted: () {
+                setState(() => draft.times.remove(time));
+                widget.onChanged?.call();
+              },
               deleteButtonTooltipMessage: '$time 삭제',
             ),
           ),
@@ -122,7 +129,10 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
                 ? '0보다 큰 수량을 입력하세요.'
                 : null;
           },
-          onChanged: (value) => draft.dosage = double.tryParse(value) ?? 0,
+          onChanged: (value) {
+            draft.dosage = double.tryParse(value) ?? 0;
+            widget.onChanged?.call();
+          },
         ),
         if (widget.onUnitChanged != null) ...[
           const SizedBox(height: 12),
@@ -142,8 +152,8 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
           tilePadding: EdgeInsets.zero,
           title: const Text('복용 기간'),
           subtitle: Text(
-            '${Medication.dateKey(draft.start)}부터 · '
-            '${draft.end == null ? '종료일 없이' : '${Medication.dateKey(draft.end!)}까지'}',
+            '${medicationDateLabel(Medication.dateKey(draft.start))}부터 · '
+            '${draft.end == null ? '종료일 없이' : '${medicationDateLabel(Medication.dateKey(draft.end!))}까지'}',
           ),
           children: _periodFields(),
         )
@@ -158,7 +168,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
     ListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('시작일'),
-      subtitle: Text(Medication.dateKey(draft.start)),
+      subtitle: Text(medicationDateLabel(Medication.dateKey(draft.start))),
       trailing: const Icon(Icons.calendar_today_outlined, size: 20),
       onTap: () => _pickDate(false),
     ),
@@ -167,15 +177,18 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
       contentPadding: EdgeInsets.zero,
       title: const Text('종료일 없이 계속 복용'),
       value: draft.end == null,
-      onChanged: (ongoing) => setState(
-        () => draft.end = ongoing ? null : DateUtils.dateOnly(draft.start),
-      ),
+      onChanged: (ongoing) {
+        setState(
+          () => draft.end = ongoing ? null : DateUtils.dateOnly(draft.start),
+        );
+        widget.onChanged?.call();
+      },
     ),
     if (draft.end != null)
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('종료일'),
-        subtitle: Text(Medication.dateKey(draft.end!)),
+        subtitle: Text(medicationDateLabel(Medication.dateKey(draft.end!))),
         trailing: const Icon(Icons.calendar_today_outlined, size: 20),
         onTap: () => _pickDate(true),
       ),

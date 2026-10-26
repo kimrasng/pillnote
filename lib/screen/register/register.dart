@@ -26,18 +26,38 @@ class _RegisterState extends State<Register>
   );
   bool _isLoading = false;
   bool _isLeaving = false;
+  String? _emailError;
+  bool _messengerInitialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_messengerInitialized) return;
+    _messengerInitialized = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isLeaving) _clearSnackBars();
+    });
+  }
+
+  void _clearSnackBars() {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.removeCurrentSnackBar();
+  }
 
   Future<void> _handleRegister() async {
-    if (_isLeaving) return;
+    if (_isLeaving || _isLoading) return;
+    final requestedText = emailController.text;
     final email = emailController.text.trim().toLowerCase();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('올바른 이메일을 입력해주세요.')));
+      setState(() => _emailError = '올바른 이메일을 입력해주세요.');
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _emailError = null;
+      _isLoading = true;
+    });
     try {
       final debugCode = await (widget.apiClient ?? ApiClient.instance)
           .startEmailLogin(email);
@@ -64,16 +84,12 @@ class _RegisterState extends State<Register>
     } on TickerCanceled {
       return;
     } on ApiException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted && !_isLeaving && emailController.text == requestedText) {
+        setState(() => _emailError = error.message);
       }
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('서버에 연결할 수 없습니다.')));
+      if (mounted && !_isLeaving && emailController.text == requestedText) {
+        setState(() => _emailError = '서버에 연결할 수 없습니다.');
       }
     } finally {
       _revealEmail();
@@ -82,6 +98,7 @@ class _RegisterState extends State<Register>
 
   void _revealEmail() {
     if (!mounted || _isLeaving) return;
+    _clearSnackBars();
     setState(() => _isLoading = false);
     if (MediaQuery.disableAnimationsOf(context)) {
       _contentVisibility.value = 1;
@@ -95,24 +112,11 @@ class _RegisterState extends State<Register>
     }
   }
 
-  Future<void> _returnToPrevious() async {
+  void _returnToPrevious() {
     if (_isLeaving || !Navigator.canPop(context)) return;
     setState(() => _isLeaving = true);
     FocusScope.of(context).unfocus();
-    try {
-      if (!MediaQuery.disableAnimationsOf(context)) {
-        await _contentVisibility
-            .animateBack(
-              0,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeInCubic,
-            )
-            .orCancel;
-      }
-      if (mounted) Navigator.pop(context);
-    } on TickerCanceled {
-      // The route may be dismissed by the system while its contents fade.
-    }
+    Navigator.pop(context);
   }
 
   Future<void> _startWithoutLogin() async {
@@ -133,53 +137,70 @@ class _RegisterState extends State<Register>
   }
 
   @override
-  Widget build(BuildContext context) => AuthLayout(
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
-      leading: IconButton(
-        tooltip: '뒤로',
-        onPressed: _isLeaving || !Navigator.canPop(context)
-            ? null
-            : _returnToPrevious,
-        icon: const Icon(Icons.arrow_back_ios_new, size: 20),
-      ),
-    ),
-    title: '로그인',
-    description: '이메일로 로그인하고\n복약 기록을 이어서 관리하세요.',
-    contentAnimation: _contentVisibility,
-    fields: [
-      AutofillGroup(
-        child: CustomTextField(
-          label: '이메일 주소',
-          hint: 'example@email.com',
-          keyboardType: TextInputType.emailAddress,
-          controller: emailController,
-          autofillHints: const [AutofillHints.email],
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) {
-            if (!_isLoading) _handleRegister();
-          },
+  Widget build(BuildContext context) => PopScope(
+    onPopInvokedWithResult: (didPop, result) {
+      if (didPop) _isLeaving = true;
+    },
+    child: AuthLayout(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: '뒤로',
+          onPressed: _isLeaving || !Navigator.canPop(context)
+              ? null
+              : _returnToPrevious,
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
         ),
       ),
-    ],
-    actions: [
-      FilledButton(
-        onPressed: _isLoading || _isLeaving ? null : _handleRegister,
-        child: _isLoading
-            ? const SizedBox.square(
-                dimension: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
+      title: '로그인',
+      description: '이메일로 로그인하고\n복약 기록을 이어서 관리하세요.',
+      contentAnimation: _contentVisibility,
+      fields: [
+        AutofillGroup(
+          child: CustomTextField(
+            label: '이메일 주소',
+            hint: 'example@email.com',
+            keyboardType: TextInputType.emailAddress,
+            controller: emailController,
+            errorText: _emailError,
+            onChanged: (_) {
+              if (_emailError != null) setState(() => _emailError = null);
+            },
+            autofillHints: const [AutofillHints.email],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) {
+              if (!_isLoading) _handleRegister();
+            },
+          ),
+        ),
+      ],
+      actions: [
+        FilledButton(
+          onPressed: _isLoading || _isLeaving ? null : _handleRegister,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_isLoading) ...[
+                const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                    semanticsLabel: '인증번호 요청 중',
+                  ),
                 ),
-              )
-            : const Text('인증번호 받기'),
-      ),
-      const SizedBox(height: 12),
-      TextButton(
-        onPressed: _isLeaving || _isLoading ? null : _startWithoutLogin,
-        child: const Text('로그인 없이 시작하기'),
-      ),
-    ],
+                const SizedBox(width: 12),
+              ],
+              const Flexible(child: Text('인증번호 받기')),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextButton(
+          onPressed: _isLeaving || _isLoading ? null : _startWithoutLogin,
+          child: const Text('로그인 없이 시작하기'),
+        ),
+      ],
+    ),
   );
 }

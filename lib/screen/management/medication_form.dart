@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
@@ -5,6 +7,7 @@ import 'package:pillnote/services/dose_reminder_service.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 import 'package:pillnote/widgets/medication_reminder_status.dart';
 import 'package:pillnote/widgets/schedule_fields.dart';
+import 'package:pillnote/widgets/common/unsaved_changes.dart';
 
 enum MedicationFormResult { saved, addAnother }
 
@@ -34,6 +37,17 @@ class _MedicationFormState extends State<MedicationForm> {
   String? _stockError;
   Map<String, dynamic>? _savedPill;
   late String _unit;
+  late final String _initialDraft;
+
+  String get _draft => jsonEncode([
+    _name.text,
+    _strength.text,
+    _stock.text,
+    _trackStock,
+    _scheduleEnabled,
+    _unit,
+    {..._schedule.data, 'dosage': _schedule.dosage.toString()},
+  ]);
 
   bool get _fromCatalogue => '${widget.pill?['ITEM_SEQ'] ?? ''}'.isNotEmpty;
 
@@ -57,6 +71,7 @@ class _MedicationFormState extends State<MedicationForm> {
         !widget.editing ||
         _schedule.times.isNotEmpty;
     _unit = pill == null ? '정' : Medication.unit(pill);
+    _initialDraft = _draft;
   }
 
   @override
@@ -136,6 +151,10 @@ class _MedicationFormState extends State<MedicationForm> {
   void _revealExtraError() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        return;
+      }
       _scroll.animateTo(
         _scroll.position.maxScrollExtent,
         duration: const Duration(milliseconds: 180),
@@ -208,7 +227,7 @@ class _MedicationFormState extends State<MedicationForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            KoreanText(
               Medication.name(pill),
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
@@ -279,7 +298,7 @@ class _MedicationFormState extends State<MedicationForm> {
         },
       ),
       const SizedBox(height: 12),
-      const Text(
+      const KoreanText(
         '복용 체크에 따라 수량이 줄어들어요. 수량이 부족해도 복용 기록은 남길 수 있어요.',
         style: TextStyle(color: muted, height: 1.5),
       ),
@@ -291,14 +310,16 @@ class _MedicationFormState extends State<MedicationForm> {
     if (_savedPill case final Map<String, dynamic> pill) {
       return _completion(pill);
     }
-    return PopScope(
-      canPop: !_saving,
+    return UnsavedChanges<MedicationFormResult>(
+      hasChanges: () => _draft != _initialDraft,
+      busy: _saving,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         body: AbsorbPointer(
           absorbing: _saving,
           child: Form(
             key: _form,
+            onChanged: () => setState(() {}),
             child: PageScrollView(
               controller: _scroll,
               title: widget.editing ? '약 · 일정 수정' : '복용 시간 설정',
@@ -333,6 +354,7 @@ class _MedicationFormState extends State<MedicationForm> {
                     ),
                   ScheduleFields(
                     draft: _schedule,
+                    onChanged: () => setState(() {}),
                     unit: _unit,
                     compactPeriod: true,
                     onUnitChanged: (value) => setState(() => _unit = value),
@@ -342,7 +364,7 @@ class _MedicationFormState extends State<MedicationForm> {
                 ] else
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
+                    child: KoreanText(
                       '약만 먼저 등록해요. 내 약 상자에서 복용 시간과 알림을 설정할 수 있어요.',
                       style: TextStyle(color: muted, height: 1.5),
                     ),
@@ -416,9 +438,9 @@ class _MedicationFormState extends State<MedicationForm> {
           ),
           if (times.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              '${pill['startDate']}부터 · '
-              '${pill['endDate'] == null ? '종료일 없이' : '${pill['endDate']}까지'}',
+            KoreanText(
+              '${medicationDateLabel('${pill['startDate']}')}부터 · '
+              '${pill['endDate'] == null ? '종료일 없이' : '${medicationDateLabel('${pill['endDate']}')}까지'}',
               style: const TextStyle(color: muted, height: 1.5),
             ),
             const SizedBox(height: 20),

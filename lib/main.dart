@@ -162,8 +162,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         scaffoldBackgroundColor: Colors.white,
         dividerTheme: const DividerThemeData(color: line, space: 1),
         textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: ink, fontSize: 15, height: 1.45),
-          bodyLarge: TextStyle(color: ink, fontSize: 16),
+          bodyMedium: TextStyle(color: ink, fontSize: 17, height: 1.45),
+          bodyLarge: TextStyle(color: ink, fontSize: 17, height: 1.45),
+          bodySmall: TextStyle(color: muted, fontSize: 15, height: 1.45),
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
@@ -181,7 +182,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 48),
-            side: const BorderSide(color: line),
+            side: const BorderSide(color: controlBorder),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -190,7 +191,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         inputDecorationTheme: const InputDecorationTheme(
           contentPadding: EdgeInsets.symmetric(vertical: 16),
           enabledBorder: UnderlineInputBorder(
-            borderSide: BorderSide(color: line),
+            borderSide: BorderSide(color: controlBorder),
           ),
           focusedBorder: UnderlineInputBorder(
             borderSide: BorderSide(color: blue, width: 1.5),

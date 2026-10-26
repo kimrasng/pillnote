@@ -122,7 +122,13 @@ class _PillsearchState extends State<Pillsearch> {
             const SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.all(40),
-                child: Center(child: CircularProgressIndicator()),
+                child: Column(
+                  children: [
+                    CircularProgressIndicator(semanticsLabel: '약 검색 중'),
+                    SizedBox(height: 16),
+                    Text('약 검색 중'),
+                  ],
+                ),
               ),
             )
           else if (_error != null)

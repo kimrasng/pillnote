@@ -99,9 +99,9 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            KoreanText(title, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Text(
+            KoreanText(
               description,
               style: const TextStyle(color: muted, height: 1.5),
             ),
@@ -111,9 +111,9 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
             ],
             if (service.isSupported) ...[
               const SizedBox(height: 12),
-              const Text(
+              const KoreanText(
                 '알림 설정은 이 기기의 모든 복용 일정에 적용돼요.',
-                style: TextStyle(color: muted, fontSize: 13, height: 1.5),
+                style: TextStyle(color: muted, fontSize: 15, height: 1.5),
               ),
               if (!service.isEnabled || service.permissionGranted == false)
                 TextButton.icon(
@@ -142,7 +142,7 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
                   service.isAndroid &&
                   service.exactPermissionGranted == false) ...[
                 const SizedBox(height: 8),
-                const Text(
+                const KoreanText(
                   '정확한 시간 알림 권한이 없어 알림이 늦게 올 수 있어요.',
                   style: TextStyle(color: muted, height: 1.5),
                 ),

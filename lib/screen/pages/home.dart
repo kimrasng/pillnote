@@ -103,7 +103,9 @@ class _HomeState extends State<Home> {
     if (!_dateScrollController.hasClients) return;
     final position = _dateScrollController.position;
     final width = position.viewportDimension;
-    final itemExtent = width * 0.156 + _dateCardMargin * 2;
+    final itemExtent =
+        _dateCardWidth(width, MediaQuery.textScalerOf(context)) +
+        _dateCardMargin * 2;
     final index = DateTime.utc(_date.year, _date.month, _date.day)
         .difference(
           DateTime.utc(
@@ -126,11 +128,16 @@ class _HomeState extends State<Home> {
     }
   }
 
+  double _dateCardWidth(double width, TextScaler scaler) => math.max(
+    width * 0.156,
+    scaler.scale(math.max(20, width * 0.048)) * 2 + 24,
+  );
+
   Widget _buildCalendar(DateTime today) {
     final size = MediaQuery.sizeOf(context);
     final textScaler = MediaQuery.textScalerOf(context);
-    final weekdayFontSize = size.width * 0.032;
-    final dayFontSize = size.width * 0.048;
+    final weekdayFontSize = math.max(15.0, size.width * 0.032);
+    final dayFontSize = math.max(20.0, size.width * 0.048);
     final height = math.max(
       size.height * 0.13,
       textScaler.scale(weekdayFontSize) * 1.4 +
@@ -144,7 +151,8 @@ class _HomeState extends State<Home> {
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.symmetric(horizontal: size.width * 0.04),
-        itemExtent: size.width * 0.156 + _dateCardMargin * 2,
+        itemExtent:
+            _dateCardWidth(size.width, textScaler) + _dateCardMargin * 2,
         itemCount: _calendarDays,
         itemBuilder: (context, index) {
           final day = DateTime(
@@ -190,7 +198,7 @@ class _HomeState extends State<Home> {
                       Text(
                         ['월', '화', '수', '목', '금', '토', '일'][day.weekday - 1],
                         style: TextStyle(
-                          color: selected ? Colors.white70 : Colors.black38,
+                          color: selected ? Colors.white : muted,
                           fontSize: weekdayFontSize,
                           height: 1.4,
                           fontWeight: selected
@@ -253,7 +261,7 @@ class _HomeState extends State<Home> {
             child: Text(
               '${_date.year}년 ${_date.month}월',
               style: const TextStyle(
-                color: Colors.black54,
+                color: muted,
                 fontSize: 16,
                 fontWeight: FontWeight.w500,
               ),
@@ -279,21 +287,39 @@ class _HomeState extends State<Home> {
                               : '다음으로 확인할 복용',
                           style: const TextStyle(
                             color: blue,
-                            fontSize: 13,
+                            fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          next == null
-                              ? '오늘도 잘 챙기셨어요'
-                              : '${next.time}  ${Medication.name(next.pill)}',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            height: 1.4,
+                        if (next == null)
+                          const KoreanText(
+                            '오늘도 잘 챙기셨어요',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                            ),
+                          )
+                        else ...[
+                          Text(
+                            next.time,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          KoreanText(
+                            Medication.name(next.pill),
+                            key: const ValueKey('next-dose-name'),
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
@@ -312,7 +338,7 @@ class _HomeState extends State<Home> {
                         const SizedBox(height: 8),
                         Text(
                           '${completed.length} / ${doses.length}회 완료',
-                          style: const TextStyle(color: muted, fontSize: 13),
+                          style: const TextStyle(color: muted, fontSize: 15),
                         ),
                       ],
                     ),
@@ -334,7 +360,7 @@ class _HomeState extends State<Home> {
                     future ? '복용 예정' : '확인할 복용',
                     trailing: Text(
                       '${pending.length}회',
-                      style: const TextStyle(color: muted, fontSize: 13),
+                      style: const TextStyle(color: muted, fontSize: 15),
                     ),
                   ),
                   ..._doseRows(pending, false, future),
@@ -344,7 +370,7 @@ class _HomeState extends State<Home> {
                     '복용 완료',
                     trailing: Text(
                       '${completed.length}회',
-                      style: const TextStyle(color: muted, fontSize: 13),
+                      style: const TextStyle(color: muted, fontSize: 15),
                     ),
                   ),
                   ..._doseRows(completed, true, future),
@@ -394,11 +420,11 @@ class _HomeState extends State<Home> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              KoreanText(
                                 Medication.name(dose.pill),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  fontSize: 16,
+                                  fontSize: 17,
                                   color: taken ? muted : ink,
                                   height: 1.4,
                                 ),
@@ -408,7 +434,7 @@ class _HomeState extends State<Home> {
                                 '${Medication.quantity(dosage)}${Medication.unit(dose.pill)}${dose.groups.isEmpty ? '' : ' · ${dose.groups.join(' · ')}'}',
                                 style: const TextStyle(
                                   color: muted,
-                                  fontSize: 13,
+                                  fontSize: 15,
                                 ),
                               ),
                             ],
@@ -455,7 +481,7 @@ class _HomeState extends State<Home> {
                             color: taken
                                 ? blue
                                 : future
-                                ? line
+                                ? controlBorder
                                 : muted,
                             size: 30,
                           ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pillnote/widgets/app_ui.dart';
 
 class CustomTextField extends StatelessWidget {
   final String label;
@@ -13,6 +14,7 @@ class CustomTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextInputAction? textInputAction;
   final bool showSearchIcon;
+  final String? errorText;
 
   const CustomTextField({
     super.key,
@@ -27,6 +29,7 @@ class CustomTextField extends StatelessWidget {
     this.inputFormatters,
     this.textInputAction,
     this.showSearchIcon = false,
+    this.errorText,
   });
 
   @override
@@ -50,7 +53,9 @@ class CustomTextField extends StatelessWidget {
           decoration: InputDecoration(
             labelText: label,
             hintText: hint,
-            hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+            errorText: errorText,
+            errorMaxLines: 3,
+            hintStyle: TextStyle(color: muted, fontSize: 15),
             contentPadding: .symmetric(vertical: 15, horizontal: 0),
             suffixIcon: showSearchIcon && onSubmitted != null
                 ? IconButton(
@@ -63,7 +68,7 @@ class CustomTextField extends StatelessWidget {
                   )
                 : null,
             enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: controlBorder),
             ),
             focusedBorder: UnderlineInputBorder(
               borderSide: BorderSide(color: Color(0xFF2563EB), width: 1.5),

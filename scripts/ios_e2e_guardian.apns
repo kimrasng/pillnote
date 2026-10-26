@@ -1,0 +1,12 @@
+{
+  "aps": {
+    "alert": {
+      "title": "PillNote 복약 확인 알림",
+      "body": "보호 중인 사용자의 복약 상태를 확인해주세요."
+    },
+    "sound": "default"
+  },
+  "gcm.message_id": "pillnote-ios-e2e-native-push",
+  "type": "missed-dose",
+  "eventKey": "pillnote-ios-e2e-native-push"
+}

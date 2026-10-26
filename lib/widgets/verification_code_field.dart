@@ -38,6 +38,7 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
   );
   Timer? _arrivalTimer;
   bool _arrivalInitialized = false;
+  bool _arrivalPending = false;
   bool _reduceMotion = false;
   int _tappedCell = 0;
 
@@ -54,6 +55,7 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (!_arrivalInitialized) {
       _arrivalInitialized = true;
+      _arrivalPending = true;
       _playArrival();
     }
     _syncAnimation();
@@ -66,7 +68,10 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
       oldWidget.controller.removeListener(_refresh);
       widget.controller.addListener(_refresh);
     }
-    if (oldWidget.arrivalSequence != widget.arrivalSequence) _playArrival();
+    if (oldWidget.arrivalSequence != widget.arrivalSequence) {
+      _arrivalPending = true;
+      _playArrival();
+    }
     _syncAnimation();
   }
 
@@ -81,11 +86,12 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
   }
 
   void _syncAnimation() {
-    if (_reduceMotion || !widget.enabled) {
+    if (_reduceMotion) {
+      _arrivalPending = false;
       _cancelArrival();
-    } else if (_arrivalInitialized &&
-        !_arrival.isAnimating &&
-        _arrivalTimer == null) {
+    } else if (!widget.enabled) {
+      _cancelArrival();
+    } else if (_arrivalPending) {
       _playArrival();
     }
   }
@@ -99,28 +105,26 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
 
   void _playArrival() {
     _cancelArrival();
-    if (_reduceMotion || !widget.enabled) {
-      return;
-    }
+    if (_reduceMotion) _arrivalPending = false;
+    if (_reduceMotion || !widget.enabled) return;
+    _arrivalPending = false;
     _arrivalTimer = Timer(widget.arrivalDelay, () {
       _arrivalTimer = null;
       if (!mounted) return;
-      _arrival.value = 0;
-      _arrival.repeat();
+      _arrival.forward(from: 0);
       if (widget.autofocus) _focusNode.requestFocus();
     });
   }
 
   double _waveStrength(int index) {
     if (!_arrival.isAnimating) return 0;
-    // Each cell has exactly one smooth rise and fall per four-second cycle.
+    // Each cell has exactly one smooth rise and fall during arrival.
     final elapsed = _arrival.value * 4000 - index * 320;
     if (elapsed <= 0 || elapsed >= 1200) return 0;
     return (1 - math.cos(2 * math.pi * elapsed / 1200)) / 2;
   }
 
   void _refresh() {
-    _syncAnimation();
     setState(() {});
   }
 

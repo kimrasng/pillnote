@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:pillnote/models/medication.dart';
 
 import 'common/app_colors.dart';
+import 'common/korean_text.dart';
 
 export 'common/app_colors.dart';
 export 'common/content_reveal.dart';
+export 'common/korean_text.dart';
 export 'common/page_scroll_view.dart';
 
 class SectionLabel extends StatelessWidget {
@@ -38,14 +40,13 @@ class SoftPanel extends StatelessWidget {
   final Widget child;
   final Color color;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
+    child: Material(
       color: color,
       borderRadius: BorderRadius.circular(20),
+      child: Padding(padding: const EdgeInsets.all(20), child: child),
     ),
-    child: child,
   );
 }
 
@@ -80,7 +81,7 @@ class EmptyState extends StatelessWidget {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
-        Text(
+        KoreanText(
           description,
           style: const TextStyle(color: muted, height: 1.6),
           textAlign: TextAlign.center,
@@ -188,4 +189,9 @@ bool isStoredMedication(
         !Medication.isEnded(g) &&
         Medication.times(g['times']).isNotEmpty,
   );
+}
+
+String medicationDateLabel(String value) {
+  final date = DateTime.tryParse(value);
+  return date == null ? value : '${date.year}년 ${date.month}월 ${date.day}일';
 }

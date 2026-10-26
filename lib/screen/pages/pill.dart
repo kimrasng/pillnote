@@ -68,14 +68,21 @@ class _PillState extends State<Pill> {
       resizeToAvoidBottomInset: false,
       body: PageScrollView(
         title: '내 약 상자',
+        compactHeading: true,
         subtitle: '약과 복용 일정을 한눈에 확인해요.',
         padding: pills.isEmpty
             ? const EdgeInsets.symmetric(horizontal: 24)
             : const EdgeInsets.fromLTRB(24, 0, 24, 24),
         sliver: pills.isEmpty
-            ? SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
+            ? SliverLayoutBuilder(
+                builder: (context, constraints) => SliverToBoxAdapter(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.remainingPaintExtent > 0
+                          ? constraints.remainingPaintExtent
+                          : 0,
+                    ),
+                    child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,14 +97,19 @@ class _PillState extends State<Pill> {
                       _groupManagement(),
                     ],
                   ),
+                    ),
+                  ),
                 ),
               )
             : null,
         children: [
           if (pills.isNotEmpty) ...[
+            const SizedBox(height: 12),
             TextField(
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
+                labelText: '내 약 검색',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: '내 약 이름 찾기',
                 prefixIcon: const Icon(Icons.search, size: 22, color: muted),
                 filled: true,
@@ -112,7 +124,7 @@ class _PillState extends State<Pill> {
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                  borderSide: const BorderSide(color: controlBorder),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -145,9 +157,9 @@ class _PillState extends State<Pill> {
                   const Icon(Icons.info_outline, size: 18, color: muted),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
+                    child: KoreanText(
                       '일정 또는 수량 확인이 필요한 약 $attention개',
-                      style: const TextStyle(color: muted, fontSize: 13),
+                      style: const TextStyle(color: muted, fontSize: 15),
                     ),
                   ),
                 ],
@@ -191,7 +203,7 @@ class _PillState extends State<Pill> {
       ),
       subtitle: const Text(
         '함께 먹는 약의 공통 일정',
-        style: TextStyle(color: muted, fontSize: 13),
+        style: TextStyle(color: muted, fontSize: 15),
       ),
       trailing: const Icon(Icons.chevron_right, size: 20, color: muted),
       onTap: () => _open(const PillGroups()),
@@ -222,7 +234,7 @@ class _PillState extends State<Pill> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      KoreanText(
                         Medication.name(pill),
                         style: const TextStyle(
                           fontSize: 17,
@@ -236,7 +248,7 @@ class _PillState extends State<Pill> {
                           style: const TextStyle(color: muted),
                         ),
                       const SizedBox(height: 8),
-                      Text(
+                      KoreanText(
                         archived
                             ? '보관 중 · 기록 유지'
                             : ended
@@ -249,7 +261,7 @@ class _PillState extends State<Pill> {
                           fontWeight: summary == '일정 설정하기'
                               ? FontWeight.w600
                               : FontWeight.w400,
-                          fontSize: 13,
+                          fontSize: 15,
                         ),
                       ),
                       if (!archived &&
@@ -259,7 +271,7 @@ class _PillState extends State<Pill> {
                         Text(
                           '남은 약 ${Medication.quantity(pill['stock'] as num)}${Medication.unit(pill)}${Medication.isLowStock(pill) ? ' · 수량 확인' : ''}',
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 15,
                             color: Medication.isLowStock(pill)
                                 ? const Color(0xFFB45309)
                                 : muted,
@@ -270,7 +282,7 @@ class _PillState extends State<Pill> {
                         const SizedBox(height: 5),
                         Text(
                           memberships,
-                          style: const TextStyle(fontSize: 12, color: muted),
+                          style: const TextStyle(fontSize: 15, color: muted),
                         ),
                       ],
                     ],

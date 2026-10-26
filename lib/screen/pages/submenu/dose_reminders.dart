@@ -39,7 +39,7 @@ class _DoseRemindersState extends State<DoseReminders> {
           subtitle: '약 먹을 시간, 휴대폰이 알려드려요.',
           showBackButton: true,
           children: [
-            const Text(
+            const KoreanText(
               '약이나 묶음에 저장한 복용 시간에 이 기기로 알려드려요. '
               '로그인이나 인터넷 연결 없이, 앱을 열지 않아도 예약된 알림을 받을 수 있어요.',
               style: TextStyle(color: muted, height: 1.6),
@@ -49,7 +49,7 @@ class _DoseRemindersState extends State<DoseReminders> {
               contentPadding: EdgeInsets.zero,
               activeTrackColor: blue,
               title: const Text('복용 시간에 알림 받기'),
-              subtitle: const Text('이 기기에서 사용할 알림 설정이에요.'),
+              subtitle: const KoreanText('이 기기에서 사용할 알림 설정이에요.'),
               value: reminders.isEnabled,
               onChanged: reminders.isBusy || !reminders.isSupported
                   ? null
@@ -60,7 +60,7 @@ class _DoseRemindersState extends State<DoseReminders> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  KoreanText(
                     reminders.statusMessage,
                     style: TextStyle(
                       color: reminders.lastError == null
@@ -79,7 +79,7 @@ class _DoseRemindersState extends State<DoseReminders> {
                       style: const TextStyle(color: muted, height: 1.6),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    const KoreanText(
                       '앱을 열면 이후 일정을 자동으로 이어서 예약해요. '
                       '예약된 마지막 날짜 전에 앱을 한 번 열어주세요.',
                       style: TextStyle(color: muted, height: 1.6),
@@ -96,7 +96,7 @@ class _DoseRemindersState extends State<DoseReminders> {
                 reminders.isAndroid &&
                 reminders.exactPermissionGranted == false) ...[
               const SizedBox(height: 20),
-              const Text(
+              const KoreanText(
                 '정해진 시각에 받으려면 알람 및 리마인더 권한을 허용해주세요. '
                 '허용하지 않으면 절전 상태에서 알림이 늦게 올 수 있어요.',
                 style: TextStyle(color: muted, height: 1.6),
@@ -128,7 +128,7 @@ class _DoseRemindersState extends State<DoseReminders> {
               ),
             ],
             const SizedBox(height: 20),
-            const Text(
+            const KoreanText(
               '같은 시간의 약은 한 번에 알려드려요. 복용을 미리 기록한 일정은 건너뛰고, '
               '시간 변경이나 약 보관·삭제도 반영해요. '
               '보호자에게 보내는 놓친 복용 알림은 별도로 설정할 수 있어요.',

@@ -4,6 +4,7 @@ import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/screen/features/pillinfo.dart';
 import 'package:pillnote/screen/management/medication_form.dart';
 import 'package:pillnote/widgets/app_ui.dart';
+import 'package:pillnote/widgets/common/unsaved_changes.dart';
 
 class Pilmanagement extends StatefulWidget {
   const Pilmanagement({super.key, required this.pillId});
@@ -28,6 +29,8 @@ class _PilmanagementState extends State<Pilmanagement> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
       builder: (_) => _StockEditor(pill: pill),
     );
     if (changes == null) return;
@@ -88,6 +91,7 @@ class _PilmanagementState extends State<Pilmanagement> {
       resizeToAvoidBottomInset: false,
       body: PageScrollView(
         title: '내 약',
+        compactHeading: true,
         showBackButton: true,
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
         children: [
@@ -100,7 +104,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    KoreanText(
                       Medication.name(pill),
                       style: const TextStyle(
                         fontSize: 25,
@@ -128,7 +132,7 @@ class _PilmanagementState extends State<Pilmanagement> {
           const SizedBox(height: 28),
           if (pill['archived'] == true) ...[
             const SoftPanel(
-              child: Text('보관 중인 약이에요. 지난 기록은 유지되며 홈의 복용 일정에는 표시되지 않아요.'),
+              child: KoreanText('보관 중인 약이에요. 지난 기록은 유지되며 홈의 복용 일정에는 표시되지 않아요.'),
             ),
             const SizedBox(height: 20),
           ],
@@ -158,14 +162,14 @@ class _PilmanagementState extends State<Pilmanagement> {
                 ),
                 if (pill['startDate'] != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    '${pill['startDate']}부터 · ${pill['endDate'] == null ? '계속 복용' : '${pill['endDate']}까지'}',
-                    style: const TextStyle(color: muted, fontSize: 13),
+                  KoreanText(
+                    '${medicationDateLabel('${pill['startDate']}')}부터 · ${pill['endDate'] == null ? '계속 복용' : '${medicationDateLabel('${pill['endDate']}')}까지'}',
+                    style: const TextStyle(color: muted, fontSize: 15),
                   ),
                 ],
                 if (Medication.isEnded(pill)) ...[
                   const SizedBox(height: 8),
-                  const Text(
+                  const KoreanText(
                     '복용 기간이 끝났어요. 다시 복용하려면 기간을 수정하세요.',
                     style: TextStyle(color: Color(0xFFB45309)),
                   ),
@@ -178,16 +182,16 @@ class _PilmanagementState extends State<Pilmanagement> {
                     (g) => Text(
                       '${g['name']} · ${Medication.times(g['times']).join(' · ')}',
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 15,
                         color: blue,
                         height: 1.7,
                       ),
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  const KoreanText(
                     '묶음 일정도 홈에 표시돼요. 같은 시간은 한 번만 체크해요.',
-                    style: TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(color: muted, fontSize: 15),
                   ),
                 ],
               ],
@@ -215,7 +219,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
+                KoreanText(
                   Medication.isLowStock(pill)
                       ? '몇 회분 남지 않았어요. 보유 수량을 확인하세요.'
                       : '수량은 선택 사항이에요. 복용 체크는 언제든 가능해요.',
@@ -223,7 +227,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                     color: Medication.isLowStock(pill)
                         ? const Color(0xFFB45309)
                         : muted,
-                    fontSize: 13,
+                    fontSize: 15,
                   ),
                 ),
               ],
@@ -273,6 +277,8 @@ class _StockEditorState extends State<_StockEditor> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _stock;
   late bool _tracking;
+  late final bool _initialTracking;
+  late final String _initialStock;
   @override
   void initState() {
     super.initState();
@@ -280,6 +286,8 @@ class _StockEditorState extends State<_StockEditor> {
     _stock = TextEditingController(
       text: _tracking ? Medication.quantity(widget.pill['stock'] as num) : '',
     );
+    _initialTracking = _tracking;
+    _initialStock = _stock.text;
   }
 
   @override
@@ -289,59 +297,68 @@ class _StockEditorState extends State<_StockEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                '남은 약 수량',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              SwitchListTile.adaptive(
-                activeTrackColor: blue,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('수량 관리'),
-                value: _tracking,
-                onChanged: (value) => setState(() => _tracking = value),
-              ),
-              if (_tracking)
-                TextFormField(
-                  controller: _stock,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: '현재 보유 수량',
-                    suffixText: Medication.unit(widget.pill),
-                  ),
-                  validator: (value) {
-                    final n = num.tryParse(value?.trim() ?? '');
-                    return n == null || !n.isFinite || n < 0
-                        ? '0 이상의 수량을 입력하세요.'
-                        : null;
-                  },
+  Widget build(BuildContext context) => UnsavedChanges<Map<String, dynamic>>(
+    hasChanges: () =>
+        _tracking != _initialTracking || _stock.text != _initialStock,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  '남은 약 수량',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
                 ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () {
-                  if (!_form.currentState!.validate()) return;
-                  Navigator.pop(context, {
-                    'trackStock': _tracking,
-                    'stock': _tracking ? num.parse(_stock.text.trim()) : null,
-                  });
-                },
-                child: const Text('저장'),
-              ),
-            ],
+                const SizedBox(height: 12),
+                SwitchListTile.adaptive(
+                  activeTrackColor: blue,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('수량 관리'),
+                  value: _tracking,
+                  onChanged: (value) => setState(() => _tracking = value),
+                ),
+                if (_tracking)
+                  TextFormField(
+                    controller: _stock,
+                    onChanged: (_) => setState(() {}),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: '현재 보유 수량',
+                      suffixText: Medication.unit(widget.pill),
+                    ),
+                    validator: (value) {
+                      final n = num.tryParse(value?.trim() ?? '');
+                      return n == null || !n.isFinite || n < 0
+                          ? '0 이상의 수량을 입력하세요.'
+                          : null;
+                    },
+                  ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () {
+                    if (!_form.currentState!.validate()) return;
+                    Navigator.pop(context, {
+                      'trackStock': _tracking,
+                      'stock': _tracking ? num.parse(_stock.text.trim()) : null,
+                    });
+                  },
+                  child: const Text('저장'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.maybePop(context),
+                  child: const Text('취소'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

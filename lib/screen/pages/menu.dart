@@ -217,11 +217,11 @@ class _MenuState extends State<Menu> {
                                     '내 계정',
                                     style: TextStyle(
                                       color: muted,
-                                      fontSize: 13,
+                                      fontSize: 15,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
+                                  SelectableText(
                                     session?.email ?? '',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
@@ -235,7 +235,7 @@ class _MenuState extends State<Menu> {
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
+                            const KoreanText(
                               '내 기기에 저장하고 있어요',
                               style: TextStyle(
                                 fontSize: 18,
@@ -243,7 +243,7 @@ class _MenuState extends State<Menu> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            const Text(
+                            const KoreanText(
                               '로그인하면 약과 기록을 백업하고 보호자를 연결할 수 있어요.',
                               style: TextStyle(color: muted, height: 1.6),
                             ),
@@ -320,13 +320,13 @@ class _MenuState extends State<Menu> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Text(
+                      KoreanText(
                         !_isLoggedIn
                             ? '다른 기기에서도 기록을 보려면 로그인하세요.'
                             : lastSync == null
                             ? '아직 백업을 완료하지 않았어요.'
                             : '최근 백업: ${lastSync.month}월 ${lastSync.day}일 ${lastSync.hour.toString().padLeft(2, '0')}:${lastSync.minute.toString().padLeft(2, '0')}',
-                        style: const TextStyle(color: muted, fontSize: 13),
+                        style: const TextStyle(color: muted, fontSize: 15),
                       ),
                       if (_isLoggedIn) ...[
                         const SizedBox(height: 16),
@@ -377,7 +377,7 @@ class _MenuState extends State<Menu> {
                 const Center(
                   child: Text(
                     'PillNote 1.0.0',
-                    style: TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(color: muted, fontSize: 15),
                   ),
                 ),
               ],
@@ -417,9 +417,9 @@ class _MenuState extends State<Menu> {
         ),
         subtitle: subtitle == null
             ? null
-            : Text(
+            : KoreanText(
                 subtitle,
-                style: const TextStyle(color: muted, fontSize: 13),
+                style: const TextStyle(color: muted, fontSize: 15),
               ),
         trailing: const Icon(Icons.chevron_right, color: muted, size: 20),
         onTap: onTap,

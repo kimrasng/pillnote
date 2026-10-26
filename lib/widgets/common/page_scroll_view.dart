@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'content_reveal.dart';
+import 'korean_text.dart';
 
 /// A single scroll surface keeps the heading pinned without affecting nested
 /// gestures (for example, panning the pharmacy map).
@@ -231,13 +232,22 @@ class _PageHeadingDelegate extends SliverPersistentHeaderDelegate {
     color: ink,
   );
   TextStyle get _subtitleStyle =>
-      textStyle.copyWith(fontSize: 15, color: muted, height: 1.5);
+      textStyle.copyWith(fontSize: 17, color: muted, height: 1.5);
   Widget _reveal(Widget child) => headingAnimation == null
       ? child
       : ContentReveal(animation: headingAnimation!, child: child);
   double _height(String text, TextStyle style, double availableWidth) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
+      text: TextSpan(
+        text: koreanLineBreaks(
+          text,
+          maxWidth: math.max(1, availableWidth),
+          style: style,
+          textScaler: textScaler,
+          textDirection: textDirection,
+        ),
+        style: style,
+      ),
       textScaler: textScaler,
       textDirection: textDirection,
     )..layout(maxWidth: math.max(1, availableWidth));
@@ -321,7 +331,7 @@ class _PageHeadingDelegate extends SliverPersistentHeaderDelegate {
                   child: Opacity(
                     key: ValueKey('page-subtitle-$title'),
                     opacity: subtitleOpacity,
-                    child: _reveal(Text(subtitle!, style: _subtitleStyle)),
+                    child: _reveal(KoreanText(subtitle!, style: _subtitleStyle)),
                   ),
                 ),
               ),
@@ -341,7 +351,7 @@ class _PageHeadingDelegate extends SliverPersistentHeaderDelegate {
                       child: Semantics(
                         header: true,
                         child: _reveal(
-                          Text(
+                          KoreanText(
                             title,
                             key: ValueKey('page-title-$title'),
                             style: _titleStyle(fontSize),

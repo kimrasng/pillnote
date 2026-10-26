@@ -63,13 +63,17 @@ void main() {
       );
       semantics.dispose();
       // Use the dose row rather than the summary's medication name.
-      await tester.tap(find.text('테스트약'));
+      await tester.ensureVisible(find.text('테스트약').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('테스트약').last);
       await tester.pumpAndSettle();
       expect(
         Controller.getHistoryByDate(Medication.dateKey(DateTime.now())),
         isEmpty,
       );
       await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ValueKey('dose-$id|08:00')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('dose-$id|08:00')));
       await tester.pumpAndSettle();
@@ -117,6 +121,26 @@ void main() {
     expect(Controller.getPills(), isEmpty);
     expect(find.text('0 이상의 수량을 입력하세요.'), findsOneWidget);
   });
+  testWidgets('empty medication box supports large text', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await Controller.setOnboardingCompleted(true);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('내 약 상자'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('compact screens support large text and login keyboard', (
     tester,
   ) async {

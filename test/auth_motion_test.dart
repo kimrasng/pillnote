@@ -132,7 +132,7 @@ void main() {
     );
   }
 
-  testWidgets('wave repeats on filled cells and stops only when disabled', (
+  testWidgets('arrival finishes and only an explicit sequence replays it', (
     tester,
   ) async {
     final controller = TextEditingController();
@@ -161,7 +161,16 @@ void main() {
       expect(cellColor(tester, index), wash);
     }
     await tester.pump(const Duration(milliseconds: 1550));
-    expect(cellColor(tester, 0), isNot(wash));
+    expect(cellColor(tester, 0), wash);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    controller.text = '12';
+    final input = tester.widget<TextField>(find.byType(TextField));
+    input.focusNode!.requestFocus();
+    await tester.pumpAndSettle();
+    input.focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    expect(cellColor(tester, 0), wash);
+    expect(tester.binding.hasScheduledFrame, isFalse);
     await tester.pumpWidget(field(1));
     await tester.pump(Duration.zero);
     await tester.pump(const Duration(milliseconds: 550));
@@ -178,11 +187,18 @@ void main() {
     await tester.pumpWidget(field(1));
     await tester.pump(Duration.zero);
     await tester.pump(const Duration(milliseconds: 550));
+    expect(cellColor(tester, 0), wash);
+    await tester.pumpWidget(field(2, enabled: false));
+    await tester.pumpWidget(field(2));
+    await tester.pump(Duration.zero);
+    await tester.pump(const Duration(milliseconds: 550));
     expect(cellColor(tester, 0), isNot(wash));
+    await tester.pumpAndSettle();
+    expect(cellColor(tester, 0), wash);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('every filled cell has exactly one brightness peak per cycle', (
+  testWidgets('every filled cell has exactly one brightness peak on arrival', (
     tester,
   ) async {
     final controller = TextEditingController(text: '123456');
@@ -367,13 +383,9 @@ void main() {
         'Hello@Example.COM',
       );
       expect(find.text('인증번호 받기'), findsOneWidget);
+      final loginRoute = ModalRoute.of(tester.element(find.byType(Register)))!;
       await tester.tap(find.byTooltip('뒤로'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 90));
-      final leaving = tester.widget<ContentReveal>(
-        find.byKey(const ValueKey('auth-fields-reveal')),
-      );
-      expect(leaving.animation.value, allOf(greaterThan(0), lessThan(1)));
+      expect(loginRoute.animation!.status, AnimationStatus.reverse);
       await tester.pumpAndSettle();
       expect(find.text('로그인 열기'), findsOneWidget);
       expect(find.byType(Register), findsNothing);
@@ -398,14 +410,33 @@ void main() {
     await tester.tap(find.text('인증번호 받기'));
     await tester.pump();
     expect(requests, 1);
+    final loginRoute = ModalRoute.of(tester.element(find.byType(Register)))!;
     await tester.tap(find.byTooltip('뒤로'));
-    await tester.pumpAndSettle();
-    expect(find.text('로그인 열기'), findsOneWidget);
+    expect(loginRoute.animation!.status, AnimationStatus.reverse);
     response.complete(http.Response('{"data":{}}', 200));
     await tester.pumpAndSettle();
+    expect(find.text('로그인 열기'), findsOneWidget);
     expect(find.byType(Verification), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('system back suppresses late request failure during route exit', (
+    tester,
+  ) async {
+    final response = Completer<http.Response>();
+    final api = ApiClient(client: MockClient((_) => response.future));
+    await openLogin(tester, api);
+    await tester.enterText(find.byType(TextField), 'hello@example.com');
+    await tester.tap(find.text('인증번호 받기'));
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(Register))).pop();
+    response.complete(http.Response('{"error":{"message":"Late error"}}', 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(Register), findsNothing);
+    expect(find.byType(Verification), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('reduced motion changes auth steps immediately', (tester) async {
