@@ -1,10 +1,12 @@
 <div align="center">
 
+**English** · [한국어](README.ko.md)
+
 # PillNote
 
-**내 약과 복용 기록은 내 기기에, 필요한 연결은 계정으로.**
+**Your medications and intake records stay on your device. Connect through an account when you need to.**
 
-오늘의 복약 · 내 약 상자 · 복용 시간 알림 · 주변 약국 · 기기 간 동기화 · 보호자 알림
+Today's doses · Medicine cabinet · Dose reminders · Nearby pharmacies · Cross-device sync · Guardian alerts
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-%5E3.12.1-0175C2?logo=dart&logoColor=white)
@@ -12,44 +14,44 @@
 ![iOS](https://img.shields.io/badge/iOS-000000?logo=apple&logoColor=white)
 ![Local first](https://img.shields.io/badge/Storage-Local--first-2563EB)
 
-[빠른 시작](#quick-start) · [주요 기능](#highlights) · [아키텍처](#architecture) · [사용 흐름](#usage) · [개발](#development) · [릴리스](#release)
+[Quick start](#quick-start) · [Highlights](#highlights) · [Architecture](#architecture) · [Usage](#usage) · [Development](#development) · [Release](#release)
 
 </div>
 
 > [!NOTE]
-> PillNote는 **로컬 우선(local-first)** 복약 관리 앱입니다. 로그인 없이 약, 일정, 복용 기록을 기기에 저장합니다. 이메일 로그인은 기기 간 동기화와 보호자 연결에 사용하며, 의약품 검색과 약국 조회에는 인터넷 연결이 필요합니다.
+> PillNote is a **local-first** medication management app. Medications, schedules, and intake records are stored on your device without requiring a login. Email sign-in enables cross-device sync and guardian connections. Medication search and pharmacy lookup require an internet connection.
 
 <a id="highlights"></a>
-## 주요 기능
+## Highlights
 
-| 기능 | 동작 | 로그인 |
+| Feature | What it does | Login required |
 |---|---|:---:|
-| **오늘의 복약** | 날짜와 시간대별 일정을 확인하고 개별 약이나 약 묶음의 복용을 기록합니다. | 불필요 |
-| **내 약 상자** | 복용 기간, 시각, 1회 복용량, 보유 수량을 관리하고 종료한 약은 보관합니다. | 불필요 |
-| **약 묶음** | 함께 먹는 여러 약에 공통 일정을 지정하고 한 번에 복용을 기록합니다. | 불필요 |
-| **복용 시간 알림** | 기기에 일정을 예약해 앱을 열지 않아도 복용 시각에 알려줍니다. | 불필요 |
-| **의약품 검색** | 식약처 낱알식별 정보와 e약은요 상세 정보를 확인하거나 직접 입력합니다. | 불필요 |
-| **주변 약국** | 지도에서 현재 위치 또는 선택한 지역의 약국을 찾습니다. | 불필요 |
-| **데이터 동기화** | 계정에 복약 스냅샷을 저장하고 다른 기기에서 이어서 사용합니다. | 필요 |
-| **보호자 알림** | 보호자를 초대하고 복용 기록이 확인되지 않을 때 보호자 기기로 Push 알림을 보냅니다. | 필요 |
+| **Today's doses** | View schedules by date and time, and record intake for individual medications or medication groups. | No |
+| **Medicine cabinet** | Manage treatment periods, dose times, amounts per dose, and stock; archive medications you have finished taking. | No |
+| **Medication groups** | Assign a shared schedule to medications taken together and record their intake at once. | No |
+| **Dose reminders** | Schedule reminders on your device so you are notified at dose times even when the app is closed. | No |
+| **Medication search** | Look up MFDS pill identification data and e약은요 medication details, or enter medications manually. | No |
+| **Nearby pharmacies** | Find pharmacies near your current location or in a selected area on the map. | No |
+| **Data sync** | Save medication snapshots to your account and continue on another device. | Yes |
+| **Guardian alerts** | Invite a guardian and send push notifications to their device when an intake record is missing. | Yes |
 
 <a id="architecture"></a>
-## 아키텍처
+## Architecture
 
-화면과 서비스는 로컬 저장소를 중심으로 동작합니다. 약과 복용 기록의 변경을 **먼저 기기에 저장한 뒤** 로그인 상태에 따라 동기화를 예약합니다. 본인의 복용 시간 알림은 기기의 네이티브 예약을 사용하고, 보호자 알림은 API와 Push 경로를 사용합니다.
+Screens and services are built around local storage. Medication and intake changes are **saved on the device first**, then queued for sync when signed in. Personal dose reminders use native device scheduling, while guardian alerts use the API and push notifications.
 
 ```mermaid
 flowchart LR
-    subgraph Device["사용자 기기 · Flutter"]
-        UI["홈 · 내 약 상자<br/>약국 · 설정"]
-        APP["AppServices<br/>의존성 연결"]
-        MED["MedicationRepository<br/>약 · 묶음 관리"]
-        INTAKE["IntakeService<br/>복용 기록 · 재고"]
+    subgraph Device["User device · Flutter"]
+        UI["Home · Medicine cabinet<br/>Pharmacies · Settings"]
+        APP["AppServices<br/>Dependency wiring"]
+        MED["MedicationRepository<br/>Medications · Groups"]
+        INTAKE["IntakeService<br/>Intake records · Stock"]
         STORE[("LocalMedicationStore<br/>SharedPreferences")]
-        SYNC["SnapshotSyncService<br/>계정 스냅샷 동기화"]
-        REMINDER["DoseReminderService<br/>복용 시간 알림"]
-        SESSION["SessionStore<br/>보안 저장소"]
-        NATIVE["Android / iOS<br/>로컬 알림 예약"]
+        SYNC["SnapshotSyncService<br/>Account snapshot sync"]
+        REMINDER["DoseReminderService<br/>Dose reminders"]
+        SESSION["SessionStore<br/>Secure storage"]
+        NATIVE["Android / iOS<br/>Local notification scheduling"]
         UI --> APP
         APP --> MED
         APP --> INTAKE
@@ -63,67 +65,67 @@ flowchart LR
         REMINDER --> NATIVE
     end
 
-    API["PillNote API<br/>인증 · 스냅샷 · 보호자 연결"]
-    LOOKUP["의약품 · 약국 조회"]
-    PUSH["보호자 기기<br/>Push 알림"]
+    API["PillNote API<br/>Auth · Snapshots · Guardian connections"]
+    LOOKUP["Medication · Pharmacy lookup"]
+    PUSH["Guardian device<br/>Push notifications"]
     SYNC <-->|HTTPS| API
-    APP -->|"검색 · 조회"| LOOKUP
-    API -. "미복용 알림" .-> PUSH
+    APP -->|"Search · Lookup"| LOOKUP
+    API -. "Missed-dose alert" .-> PUSH
 ```
 
-### 구성 요소
+### Components
 
-| 모듈 | 책임 | 위치 |
+| Module | Responsibility | Location |
 |---|---|---|
-| **AppServices** | 저장소와 서비스를 구성하고 화면에 진입점을 제공합니다. | [`lib/app/`](lib/app/) |
-| **Domain** | 복용 일정, 알림 계획, 미복용 판정, 스냅샷 병합을 계산합니다. | [`lib/domain/`](lib/domain/) |
-| **MedicationRepository** | 약과 묶음을 수정하고 저장 후 변경을 알립니다. | [`lib/repositories/`](lib/repositories/) |
-| **LocalMedicationStore** | 설정과 복약 데이터의 JSON 형식, 저장 키, 소유 계정을 관리합니다. | [`lib/data/`](lib/data/) |
-| **IntakeService** | 복용 기록, 취소, 실제 차감 수량의 복구를 처리합니다. | [`lib/services/intake_service.dart`](lib/services/intake_service.dart) |
-| **SnapshotSyncService** | 업로드 대기열, 서버 리비전, 충돌 병합, 계정 전환을 처리합니다. | [`lib/services/snapshot_sync_service.dart`](lib/services/snapshot_sync_service.dart) |
-| **DoseReminderService** | 복용 알림 계획과 네이티브 예약 상태를 맞춥니다. | [`lib/services/dose_reminder_service.dart`](lib/services/dose_reminder_service.dart) |
-| **API / Session / Push** | HTTP 통신, 토큰 갱신, 보안 세션 저장, 보호자 알림을 담당합니다. | [`lib/services/`](lib/services/) |
+| **AppServices** | Composes storage and services and provides an entry point for screens. | [`lib/app/`](lib/app/) |
+| **Domain** | Calculates dose schedules, reminder plans, missed-dose status, and snapshot merges. | [`lib/domain/`](lib/domain/) |
+| **MedicationRepository** | Updates medications and groups, then notifies listeners after saving. | [`lib/repositories/`](lib/repositories/) |
+| **LocalMedicationStore** | Manages settings, medication JSON formats, storage keys, and account ownership. | [`lib/data/`](lib/data/) |
+| **IntakeService** | Handles intake records, cancellations, and restoration of the stock actually deducted. | [`lib/services/intake_service.dart`](lib/services/intake_service.dart) |
+| **SnapshotSyncService** | Handles the upload queue, server revisions, conflict merging, and account switching. | [`lib/services/snapshot_sync_service.dart`](lib/services/snapshot_sync_service.dart) |
+| **DoseReminderService** | Reconciles dose reminder plans with native scheduled notifications. | [`lib/services/dose_reminder_service.dart`](lib/services/dose_reminder_service.dart) |
+| **API / Session / Push** | Handles HTTP requests, token refresh, secure session storage, and guardian alerts. | [`lib/services/`](lib/services/) |
 
-### 저장과 동기화
+### Storage and sync
 
 ```mermaid
 sequenceDiagram
-    actor User as 사용자
-    participant App as 앱
-    participant Store as 로컬 저장소
-    participant Reminder as 복용 알림
-    participant Sync as 동기화 서비스
+    actor User as User
+    participant App as App
+    participant Store as Local storage
+    participant Reminder as Dose reminders
+    participant Sync as Sync service
     participant API as API
-    User->>App: 약 수정 또는 복용 기록
-    App->>Store: 변경 저장
-    Store-->>App: 저장 완료
-    App->>Reminder: 기기 알림 예약 갱신
-    opt 로그인 상태
-        App->>Sync: 동기화 예약
-        Sync->>API: 스냅샷 업로드
-        API-->>Sync: 리비전 응답
+    User->>App: Update medication or record intake
+    App->>Store: Save changes
+    Store-->>App: Saved
+    App->>Reminder: Update device reminders
+    opt Signed in
+        App->>Sync: Queue sync
+        Sync->>API: Upload snapshot
+        API-->>Sync: Return revision
     end
 ```
 
-- **오프라인 사용:** 저장된 약, 일정, 기록과 재고 관리는 네트워크 없이 사용할 수 있습니다.
-- **충돌 병합:** 수정 시각을 기준으로 병합하며 같은 시각이면 로컬 값을 우선합니다. 복용 취소와 묶음 삭제 기록도 유지합니다.
-- **최초 로그인:** 비회원 데이터를 처음 로그인한 계정으로 이전합니다.
-- **계정 전환:** 다른 계정으로 로그인하면 이전 계정의 로컬 데이터와 알림 예약을 지운 뒤 새 계정 데이터를 가져옵니다. 새 계정 조회에 실패해도 이전 계정 데이터를 표시하지 않습니다.
-- **세션 보관:** 로그인 정보는 운영체제 보안 저장소에 보관합니다. iOS Keychain 정보는 다른 기기로 이전되지 않도록 하고, Android 앱 데이터는 OS 백업에서 제외합니다.
+- **Offline use:** Saved medications, schedules, intake records, and stock management work without a network connection.
+- **Conflict merging:** Changes are merged by modification time; local values win when timestamps match. Intake cancellations and group deletion records are preserved.
+- **First sign-in:** Guest data is transferred to the first account you sign in to.
+- **Account switching:** Signing in to a different account clears the previous account's local data and scheduled reminders before fetching the new account's data. The previous account's data is not shown even if the fetch fails.
+- **Session storage:** Sign-in credentials are stored in the operating system's secure storage. iOS Keychain data is kept from migrating to another device, and Android app data is excluded from OS backups.
 
 <a id="quick-start"></a>
-## 빠른 시작
+## Quick start
 
-### 준비 환경
+### Requirements
 
-| 항목 | 기준 |
+| Item | Requirement |
 |---|---|
-| Flutter | CI 기준 `3.47.2 stable` |
+| Flutter | `3.47.2 stable`, as used in CI |
 | Dart | `^3.12.1` |
-| Android | Android SDK, 에뮬레이터 또는 실기기 · Java 17 |
-| iOS | macOS, Xcode, 시뮬레이터 또는 실기기 |
+| Android | Android SDK, emulator or physical device · Java 17 |
+| iOS | macOS, Xcode, simulator or physical device |
 
-프로젝트 루트에서 실행합니다.
+Run from the project root:
 
 ```bash
 flutter doctor
@@ -132,111 +134,113 @@ flutter devices
 flutter run -d <device-id>
 ```
 
-기기가 하나만 연결되어 있다면 `flutter run`으로 실행할 수 있습니다.
+If only one device is connected, you can use `flutter run`.
 
-### API 설정
+### API configuration
 
-기본 API 주소는 [`AppConfig`](lib/config/app_config.dart)에 정의되어 있습니다. 별도 백엔드에 연결하려면 빌드 시 `API_BASE_URL`을 지정합니다.
+The default API URL is defined in [`AppConfig`](lib/config/app_config.dart). To connect to a different backend, set `API_BASE_URL` at build time:
 
 ```bash
 flutter run -d <device-id> \
   --dart-define=API_BASE_URL=https://your-api.example.com
 ```
 
-릴리스 빌드는 HTTPS 주소만 허용합니다. 이 저장소는 모바일 앱 저장소이며 백엔드 소스는 포함하지 않습니다.
+Release builds only accept HTTPS URLs. This repository contains the mobile app, not the backend source.
 
 <a id="usage"></a>
-## 사용 흐름
+## Usage
 
-### 약 등록부터 복용 기록까지
+The app interface is in Korean. UI labels below include their Korean text so you can find them in the app.
 
-1. **내 약 상자 → 약 추가**에서 의약품을 검색하거나 **검색 없이 직접 입력**을 선택합니다.
-2. 복용 시각, 기간, 1회 복용량과 단위를 지정합니다. 시간은 나중에 설정할 수도 있습니다.
-3. 필요하면 추가 설정에서 함량 메모와 보유 수량을 입력합니다.
-4. **등록하기**를 누르고 완료 화면에서 약 저장 결과와 실제 다음 알림 예약 상태를 확인합니다.
-5. **홈**에서 예정된 약을 확인하고 체크 버튼으로 복용을 기록합니다.
+### From adding a medication to recording intake
 
-복용 기록 시 보유 수량을 차감하며, 취소할 때는 **실제로 차감했던 양만** 복구합니다. 수량이 부족해도 복용 기록을 남길 수 있습니다. 함께 먹는 약은 약 묶음으로 관리합니다.
+1. Open **Medicine cabinet → Add medication (내 약 상자 → 약 추가)** and search for a medication, or choose **Enter manually without search (검색 없이 직접 입력)**.
+2. Set dose times, the treatment period, and the amount and unit per dose. You can also set dose times later.
+3. If needed, enter strength notes and stock quantities in the additional settings.
+4. Tap **Register (등록하기)**. On the completion screen, check the save result and whether the next reminder was actually scheduled.
+5. Open **Home (홈)** to view scheduled medications and tap the check button to record intake.
 
-### 네 개의 탭
+Recording intake deducts stock. Canceling it restores **only the amount actually deducted**. You can record intake even if stock is insufficient. Use medication groups for medications taken together.
 
-| 탭 | 할 수 있는 일 |
+### The four tabs
+
+| Tab | What you can do |
 |---|---|
-| **홈** | 날짜별 예정·완료 목록, 복약 진행률, 복용 기록과 취소 |
-| **내 약 상자** | 약 검색·등록·수정, 약 묶음 관리, 보관·종료 목록 확인 |
-| **약국** | 현재 위치와 지도에서 선택한 지역의 약국 검색 |
-| **설정** | 이메일 로그인, 동기화, 본인 알림, 보호자 연결, 기기 정보 제공 설정 |
+| **Home (홈)** | View scheduled and completed doses by date, track progress, and record or cancel intake. |
+| **Medicine cabinet (내 약 상자)** | Search, add, and edit medications; manage groups; view archived and completed medications. |
+| **Pharmacies (약국)** | Find pharmacies near your current location or in a selected area on the map. |
+| **Settings (설정)** | Manage email sign-in, sync, personal reminders, guardian connections, and optional device information sharing. |
 
-### 보호자 연결
+### Connecting a guardian
 
-1. 환자와 보호자 모두 이메일과 6자리 인증번호로 로그인합니다.
-2. 환자 앱의 **보호자 및 Push 알림**에서 보호자 이메일을 초대합니다.
-3. 보호자가 자신의 앱에서 초대를 수락합니다.
-4. 보호자 기기에서 **이 기기 등록·갱신**으로 Push 토큰을 등록합니다.
-5. 환자 앱에서 **미복용 판정 시간**과 보호자 알림 사용 여부를 설정합니다.
+1. Both the patient and guardian sign in using their email address and a six-digit verification code.
+2. In the patient's app, invite the guardian's email under **Guardian and push notifications (보호자 및 Push 알림)**.
+3. The guardian accepts the invitation in their own app.
+4. On the guardian's device, use **Register/update this device (이 기기 등록·갱신)** to register the push token.
+5. In the patient's app, set the **Missed-dose threshold (미복용 판정 시간)** and enable or disable guardian alerts.
 
-### 두 종류의 알림
+### Two types of notifications
 
-| 구분 | 본인 복용 시간 알림 | 보호자 미복용 알림 |
+| | Personal dose reminders | Guardian missed-dose alerts |
 |---|---|---|
-| 목적 | 예정된 복용 시각 안내 | 복용 기록 확인 요청 |
-| 처리 경로 | Android / iOS 로컬 예약 | 서버 정기 검사와 앱 전경 검사, Push 전송 |
-| 로그인 | 불필요 | 필요 |
-| 필요한 설정 | 복용 일정, 기기 알림 권한 | 초대 수락, 연결 활성화, 보호자 기기 등록, 환자 알림 설정 |
-| 오프라인 영향 | 이미 예약된 기기 알림은 동작 | 동기화 전의 복용 기록은 서버가 알 수 없음 |
+| Purpose | Notify you at scheduled dose times | Request confirmation of an intake record |
+| Delivery | Android / iOS local scheduling | Periodic server checks and app foreground checks, followed by push delivery |
+| Login | Not required | Required |
+| Required setup | Dose schedule and device notification permission | Accepted invitation, active connection, registered guardian device, and patient alert settings |
+| Offline behavior | Already scheduled device reminders still work | The server cannot see intake records until they are synced |
 
 > [!IMPORTANT]
-> 보호자 알림은 **실제 미복용 확정이 아니라 복용 기록 확인 요청**입니다. 환자 앱이 종료된 상태의 검사는 서버 측 미복용 검사 기능이 배포되어 있어야 하며, Push 도착 시각은 OS와 네트워크 상황에 따라 달라집니다.
+> Guardian alerts **request confirmation of an intake record; they do not prove a dose was missed**. Checks while the patient's app is closed require the server-side missed-dose checking feature to be deployed. Push delivery times depend on the OS and network conditions.
 
-### 권한과 개인정보
+### Permissions and privacy
 
-첫 실행에 권한을 한꺼번에 요청하지 않습니다. 알림은 약 등록이나 알림 설정의 기능 버튼에서, 위치는 약국 화면의 **현재 위치 사용**에서 요청합니다.
+Permissions are not requested all at once on first launch. Notification permission is requested through feature buttons when adding medications or configuring reminders. Location permission is requested through **Use current location (현재 위치 사용)** on the pharmacy screen.
 
-| 권한 / 설정 | 사용처 | 허용하지 않을 때 |
+| Permission / setting | Used for | If not granted |
 |---|---|---|
-| **위치** | 현재 위치 주변 약국 조회 | 서울시청 주변을 기본 지도로 표시하며 지도 이동으로 지역 검색 가능 |
-| **알림** | 본인 복용 알림, 보호자 Push 수신 | 약과 일정은 저장 가능하며 알림 준비 상태를 별도 안내 |
-| **알람 및 리마인더 · Android** | 정확한 시각의 복용 알림 | 일반 예약 사용, 절전 상태에서 지연될 수 있음 |
-| **기기 정보 제공 · 선택** | 기종, OS, 앱 버전 제공 | 기본 꺼짐, Push 기기 등록과 별도로 관리 |
+| **Location** | Finding nearby pharmacies | The map defaults to Seoul City Hall; you can move the map to search another area. |
+| **Notifications** | Personal dose reminders and guardian push notifications | Medications and schedules can still be saved; notification readiness is shown separately. |
+| **Alarms & reminders · Android** | Dose reminders at exact times | Uses ordinary scheduling, which may be delayed in power-saving modes. |
+| **Device information sharing · Optional** | Sharing the device model, OS, and app version | Off by default and managed separately from push device registration. |
 
 <a id="development"></a>
-## 개발
+## Development
 
-### 프로젝트 구조
+### Project structure
 
 ```text
 pillnote/
 ├── lib/
-│   ├── app/            # AppServices · 의존성 연결
-│   ├── config/         # API 주소와 실행 설정
-│   ├── data/           # 저장소 계약 · SharedPreferences 구현
-│   ├── domain/         # 일정 · 알림 계획 · 판정 · 병합
-│   ├── models/         # 약 정보와 복용 일정 모델
-│   ├── repositories/   # 약과 묶음 변경
-│   ├── controller/     # 기존 호출을 위한 위임 진입점
-│   ├── services/       # 복용 · 세션 · 동기화 · 알림 · API
-│   ├── screen/         # 온보딩과 각 기능 화면
-│   ├── widgets/        # 공통 UI · PageScrollView
-│   └── main.dart       # 앱 시작과 생명주기
-├── assets/             # 이미지와 아이콘
-├── test/               # 단위 · 위젯 · 백엔드 연동 테스트
-├── integration_test/   # 기기 / 시뮬레이터 QA
-├── android/            # 네이티브 알람 · 백업 정책 · 서명
-├── ios/                # 네이티브 알림과 기기 설정
-└── .github/workflows/  # 모바일 QA · APK 릴리스
+│   ├── app/            # AppServices · Dependency wiring
+│   ├── config/         # API URL and runtime configuration
+│   ├── data/           # Storage contract · SharedPreferences implementation
+│   ├── domain/         # Schedules · Reminder plans · Policies · Merging
+│   ├── models/         # Medication and dose schedule models
+│   ├── repositories/   # Medication and group mutations
+│   ├── controller/     # Delegation entry point for legacy callers
+│   ├── services/       # Intake · Sessions · Sync · Notifications · API
+│   ├── screen/         # Onboarding and feature screens
+│   ├── widgets/        # Shared UI · PageScrollView
+│   └── main.dart       # App startup and lifecycle
+├── assets/             # Images and icons
+├── test/               # Unit · Widget · Backend integration tests
+├── integration_test/   # Device / simulator QA
+├── android/            # Native alarms · Backup policy · Signing
+├── ios/                # Native notifications and device configuration
+└── .github/workflows/  # Mobile QA · APK releases
 ```
 
-### 설계 원칙
+### Design principles
 
-- 화면은 `AppServices`로 필요한 모듈에 접근하고, `Controller`에는 호환 위임만 둡니다.
-- 일정과 병합 계산은 저장소, 네트워크, Flutter UI에 의존하지 않는 도메인에 둡니다.
-- 저장 키와 JSON 인코딩은 `LocalMedicationStore`에 두고 소비자는 `MedicationStore` 계약을 사용합니다.
-- 서비스에는 저장소, API, 세션과 시계를 주입해 전역 앱 없이 테스트합니다.
-- 원격 스냅샷 적용은 새 업로드를 유발하지 않으며, 계정 세대 검증으로 이전 요청이 다른 계정에 반영되지 않게 합니다.
+- Screens access modules through `AppServices`; `Controller` only retains compatibility delegation.
+- Schedule and merge calculations belong in the domain layer, independent of storage, networking, and Flutter UI.
+- Storage keys and JSON encoding belong in `LocalMedicationStore`; consumers use the `MedicationStore` contract.
+- Services receive storage, API, session, and clock dependencies so they can be tested without the global app.
+- Applying a remote snapshot does not trigger a new upload. Account generation checks prevent earlier requests from affecting another account.
 
-### 검사와 테스트
+### Checks and tests
 
-앱 저장소만으로 실행할 수 있는 기본 검사입니다.
+These checks can be run with the app repository alone:
 
 ```bash
 flutter analyze
@@ -245,96 +249,96 @@ flutter build apk --debug
 flutter build ios --simulator --debug
 ```
 
-마지막 명령은 macOS와 Xcode가 필요합니다.
+The last command requires macOS and Xcode.
 
 <details>
-<summary><b>백엔드를 포함한 전체 테스트</b></summary>
+<summary><b>Full test suite with the backend</b></summary>
 
 ```bash
 flutter test
 ```
 
-`backend-e2e` 테스트는 Node.js 24와 형제 폴더의 `../pillnotebackend/src/server.js`를 사용합니다. 앱 저장소만 체크아웃한 환경에서는 해당 태그를 제외합니다.
+Tests tagged `backend-e2e` require Node.js 24 and `../pillnotebackend/src/server.js` in a sibling directory. Exclude this tag if you only have the app repository checked out.
 
 </details>
 
 <details>
-<summary><b>Android / iOS 네이티브 QA</b></summary>
+<summary><b>Android / iOS native QA</b></summary>
 
 ```bash
 flutter devices
 flutter test integration_test/mobile_qa_test.dart -d <device-id>
 ```
 
-별도 `pillnote.qa.` 저장 영역을 사용하며 운영 API에는 상태, 의약품, 약국 조회를 요청합니다. 인터넷 연결이 필요합니다. 실제 이메일 발송, APNs/FCM 수신과 백그라운드 알림 전달은 실기기에서 별도로 확인합니다.
+QA uses a separate `pillnote.qa.` storage namespace and makes status, medication, and pharmacy queries against the production API. An internet connection is required. Real email delivery, APNs/FCM reception, and background notification delivery must be verified separately on physical devices.
 
 </details>
 
 ### CI/CD
 
-| 워크플로 | 실행 조건 | 검사 / 산출물 |
+| Workflow | Trigger | Checks / artifacts |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | Push, Pull request | 정적 분석, `backend-e2e` 제외 테스트, Android debug APK, iOS simulator 빌드 |
-| [`release.yml`](.github/workflows/release.yml) | `v*` 태그 Push | 정적 분석과 앱 테스트 후 서명 APK 빌드, GitHub Release 게시 |
+| [`ci.yml`](.github/workflows/ci.yml) | Push, pull request | Static analysis, tests excluding `backend-e2e`, Android debug APK, and iOS simulator build |
+| [`release.yml`](.github/workflows/release.yml) | Push of a `v*` tag | Static analysis and app tests, followed by a signed APK build and GitHub Release publication |
 
 <a id="release"></a>
-## 릴리스
+## Release
 
-Android 릴리스에는 아래 서명 설정이 필요하며 **디버그 키로 대체하지 않습니다.**
+Android releases require the following signing configuration. **Debug signing is never used as a fallback.**
 
-| 설정 | 로컬 빌드 | GitHub Actions |
+| Setting | Local build | GitHub Actions |
 |---|---|---|
-| Keystore | `android/app/upload-keystore.jks` | Secret `KEYSTORE_BASE64`에서 복원 |
-| Keystore 암호 | `KEYSTORE_PASSWORD` 환경 변수 | 같은 이름의 Secret |
-| Key alias | `KEY_ALIAS` 환경 변수 | 같은 이름의 Secret |
-| Key 암호 | `KEY_PASSWORD` 환경 변수 | 같은 이름의 Secret |
+| Keystore | `android/app/upload-keystore.jks` | Restored from the `KEYSTORE_BASE64` secret |
+| Keystore password | `KEYSTORE_PASSWORD` environment variable | Secret with the same name |
+| Key alias | `KEY_ALIAS` environment variable | Secret with the same name |
+| Key password | `KEY_PASSWORD` environment variable | Secret with the same name |
 
-설정을 준비한 환경에서 빌드합니다.
+Build once the configuration is ready:
 
 ```bash
 flutter build apk --release
 ```
 
-태그 릴리스는 태그의 버전을 앱 버전으로, 워크플로 실행 번호를 빌드 번호로 사용합니다. iOS CI는 시뮬레이터 빌드 검증이며 App Store 배포 워크플로는 아닙니다.
+Tag releases use the tag version as the app version and the workflow run number as the build number. iOS CI validates simulator builds; it is not an App Store deployment workflow.
 
 <a id="troubleshooting"></a>
-## 문제 해결
+## Troubleshooting
 
 <details>
-<summary><b>Flutter 실행 또는 빌드 환경을 찾을 수 없습니다</b></summary>
+<summary><b>Flutter or the build environment cannot be found</b></summary>
 
-Flutter SDK의 `bin`이 `PATH`에 포함되어 있는지 확인하고 `flutter doctor`로 Android SDK 또는 Xcode 설정의 누락 항목을 확인합니다. SDK 기준은 위의 준비 환경 표를 참고합니다.
+Make sure the Flutter SDK's `bin` directory is on your `PATH`, then run `flutter doctor` to check for missing Android SDK or Xcode configuration. See the requirements table above for SDK versions.
 
 </details>
 
 <details>
-<summary><b>약 검색이나 주변 약국이 표시되지 않습니다</b></summary>
+<summary><b>Medication search or nearby pharmacies do not appear</b></summary>
 
-인터넷 연결과 API 설정을 확인합니다. 현재 위치 검색은 기기의 위치 서비스와 위치 권한이 필요합니다. 권한을 사용할 수 없으면 지도를 이동한 뒤 **이 지역 약국 찾기**로 검색할 수 있습니다.
-
-</details>
-
-<details>
-<summary><b>내 복용 시간 알림이 오지 않습니다</b></summary>
-
-- **설정 → 내 복용 시간 알림 → 복용 시간에 알림 받기**와 시스템 알림 권한을 확인합니다. 본인 알림은 기본 켜짐이며 직접 끈 설정은 유지합니다.
-- 약 또는 묶음에 복용 시각과 기간이 있는지 확인합니다. 이미 지난 시각이나 복용 완료한 일정은 예약하지 않습니다.
-- Android의 정확한 알람 권한을 허용하지 않으면 일반 예약으로 동작합니다.
-- iOS는 가까운 60건, Android는 최대 400건을 앞으로 366일 범위에서 예약합니다. 같은 시각의 약은 한 알림으로 묶습니다. 예약된 마지막 날짜 전에 앱을 열어 이후 일정을 채웁니다.
-- 일정 변경, 복용 기록과 취소, 동기화, 앱 시작·재개 시 예약을 갱신합니다. Android는 재부팅과 앱 업데이트 뒤에도 저장된 예약을 복원하지만, 강제 중지하거나 절전 제한을 적용한 경우 앱을 다시 열어 확인합니다.
+Check your internet connection and API configuration. Searching near your current location requires device location services and location permission. If permission is unavailable, move the map and select **Find pharmacies in this area (이 지역 약국 찾기)**.
 
 </details>
 
 <details>
-<summary><b>보호자 Push 알림이 오지 않습니다</b></summary>
+<summary><b>Personal dose reminders are not arriving</b></summary>
 
-환자와 보호자의 로그인, 초대 수락과 연결 활성화, 보호자 기기 등록, 환자의 미복용 알림 설정을 확인합니다. 보호자 기기의 시스템 알림 권한도 필요합니다. 오프라인에서 기록한 복용은 동기화 전까지 서버 판정에 반영되지 않습니다.
+- Check **Settings → My dose reminders → Notify me at dose times (설정 → 내 복용 시간 알림 → 복용 시간에 알림 받기)** and the system notification permission. Personal reminders are on by default, and an explicit opt-out is preserved.
+- Make sure the medication or group has dose times and a treatment period. Past or already completed doses are not scheduled.
+- On Android, reminders use ordinary scheduling if exact alarm permission is not granted.
+- iOS schedules the nearest 60 reminders; Android schedules up to 400, within the next 366 days. Medications at the same time are grouped into one notification. Open the app before the last scheduled date to fill in later reminders.
+- Schedules are refreshed after schedule changes, intake recording or cancellation, sync, and app startup or resume. Android also restores saved schedules after reboot or app updates. If the app was force-stopped or restricted by power-saving settings, reopen it to check.
 
 </details>
 
 <details>
-<summary><b>계정을 바꾸니 내 약 상자가 비어 있습니다</b></summary>
+<summary><b>Guardian push notifications are not arriving</b></summary>
 
-다른 계정으로 전환하면 이전 계정 데이터가 섞이지 않도록 로컬 데이터와 알림 예약을 먼저 정리합니다. 새 계정에 백업이 없거나 조회에 실패하면 빈 상태를 유지합니다. 인터넷 연결과 현재 로그인한 계정을 확인합니다.
+Check that both people are signed in, the invitation is accepted, the connection is active, the guardian's device is registered, and the patient's missed-dose alerts are enabled. The guardian's device also needs system notification permission. Intake recorded offline does not affect server checks until it is synced.
+
+</details>
+
+<details>
+<summary><b>The medicine cabinet is empty after switching accounts</b></summary>
+
+When switching accounts, local data and scheduled reminders are cleared first to prevent mixing data from different accounts. The cabinet stays empty if the new account has no backup or the fetch fails. Check your internet connection and the account you are signed in to.
 
 </details>
