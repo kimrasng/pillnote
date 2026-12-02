@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/services/snapshot_sync_service.dart';
 import 'package:pillnote/models/medication.dart';
@@ -27,6 +28,7 @@ class _HomeState extends State<Home> {
     _sync = AppServices.instance.sync;
     _sync.addListener(_onSynced);
     _calendarStart = DateTime(_date.year, _date.month, _date.day - 10);
+    _dateScrollController.addListener(_onDialScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrollToDate(animate: false);
     });
@@ -94,37 +96,72 @@ class _HomeState extends State<Home> {
     }
   }
 
+  bool _programmaticScroll = false;
+  int? _dialIndex;
+
   void _selectDate(DateTime date) {
+    if (!DateUtils.isSameDay(date, _date)) HapticFeedback.mediumImpact();
     setState(() => _date = date);
     _scrollToDate();
   }
 
-  void _scrollToDate({bool animate = true}) {
+  double _itemExtent() =>
+      _dateCardWidth(
+        MediaQuery.sizeOf(context).width,
+        MediaQuery.textScalerOf(context),
+      ) +
+      _dateCardMargin * 2;
+
+  int _indexOf(DateTime date) => DateTime.utc(date.year, date.month, date.day)
+      .difference(
+        DateTime.utc(
+          _calendarStart.year,
+          _calendarStart.month,
+          _calendarStart.day,
+        ),
+      )
+      .inDays;
+
+  void _onDialScroll() {
+    if (_programmaticScroll || !_dateScrollController.hasClients) return;
+    final index = (_dateScrollController.offset / _itemExtent()).round().clamp(
+      0,
+      _calendarDays - 1,
+    );
+    if (index == _dialIndex) return;
+    _dialIndex = index;
+    HapticFeedback.mediumImpact();
+    setState(
+      () => _date = DateTime(
+        _calendarStart.year,
+        _calendarStart.month,
+        _calendarStart.day + index,
+      ),
+    );
+  }
+
+  Future<void> _scrollToDate({bool animate = true}) async {
     if (!_dateScrollController.hasClients) return;
     final position = _dateScrollController.position;
-    final width = position.viewportDimension;
-    final itemExtent =
-        _dateCardWidth(width, MediaQuery.textScalerOf(context)) +
-        _dateCardMargin * 2;
-    final index = DateTime.utc(_date.year, _date.month, _date.day)
-        .difference(
-          DateTime.utc(
-            _calendarStart.year,
-            _calendarStart.month,
-            _calendarStart.day,
-          ),
-        )
-        .inDays;
-    final offset = (width * 0.04 + (index + 0.5) * itemExtent - width / 2)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
-    if (animate && !MediaQuery.disableAnimationsOf(context)) {
-      _dateScrollController.animateTo(
-        offset,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOut,
-      );
-    } else {
-      _dateScrollController.jumpTo(offset);
+    final index = _indexOf(_date);
+    _dialIndex = index;
+    final offset = (index * _itemExtent()).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    _programmaticScroll = true;
+    try {
+      if (animate && !MediaQuery.disableAnimationsOf(context)) {
+        await _dateScrollController.animateTo(
+          offset,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _dateScrollController.jumpTo(offset);
+      }
+    } finally {
+      _programmaticScroll = false;
     }
   }
 
@@ -144,15 +181,21 @@ class _HomeState extends State<Home> {
           textScaler.scale(dayFontSize) * 1.4 +
           46,
     );
+    final itemExtent =
+        _dateCardWidth(size.width, textScaler) + _dateCardMargin * 2;
     return SizedBox(
       height: height,
       child: ListView.builder(
         controller: _dateScrollController,
         scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.symmetric(horizontal: size.width * 0.04),
-        itemExtent:
-            _dateCardWidth(size.width, textScaler) + _dateCardMargin * 2,
+        physics: _DialSnapPhysics(
+          itemExtent: itemExtent,
+          parent: const BouncingScrollPhysics(),
+        ),
+        padding: EdgeInsets.symmetric(
+          horizontal: math.max(0, (size.width - itemExtent) / 2),
+        ),
+        itemExtent: itemExtent,
         itemCount: _calendarDays,
         itemBuilder: (context, index) {
           final day = DateTime(
@@ -244,16 +287,6 @@ class _HomeState extends State<Home> {
       body: PageScrollView(
         title: isToday ? '오늘의 복용' : '복용 기록',
         subtitle: isToday ? '한 번의 체크로, 꾸준한 하루를 만들어요.' : '날짜별 일정과 복용 기록을 확인해요.',
-        trailing: IconButton(
-          tooltip: '오늘로 돌아가기',
-          onPressed: () => _selectDate(today),
-          style: IconButton.styleFrom(
-            backgroundColor: blue.withValues(alpha: 0.1),
-            foregroundColor: blue,
-            shape: const CircleBorder(),
-          ),
-          icon: const Icon(Icons.today_rounded, size: 26),
-        ),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           Padding(
@@ -268,7 +301,47 @@ class _HomeState extends State<Home> {
             ),
           ),
           _buildCalendar(today),
-          const SizedBox(height: 24),
+          AnimatedSize(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, -0.3),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: isToday
+                  ? const SizedBox(key: ValueKey('today'), height: 24)
+                  : Padding(
+                      key: const ValueKey('go-today'),
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                      child: Center(
+                        child: FilledButton.tonal(
+                          onPressed: () => _selectDate(today),
+                          style: FilledButton.styleFrom(
+                            foregroundColor: blue,
+                            backgroundColor: blue.withValues(alpha: 0.1),
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                          ),
+                          child: const Text(
+                            '오늘로 돌아가기',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Column(
@@ -495,4 +568,47 @@ class _HomeState extends State<Home> {
       );
     }).toList();
   }
+}
+
+class _DialSnapPhysics extends ScrollPhysics {
+  const _DialSnapPhysics({required this.itemExtent, super.parent});
+  final double itemExtent;
+
+  @override
+  _DialSnapPhysics applyTo(ScrollPhysics? ancestor) =>
+      _DialSnapPhysics(itemExtent: itemExtent, parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (position.outOfRange) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final current = (position.pixels / itemExtent).round();
+    final steps = ((velocity * 0.1) / itemExtent).round().clamp(-3, 3);
+    final target = ((current + steps) * itemExtent).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() < toleranceFor(position).distance &&
+        velocity.abs() < toleranceFor(position).velocity) {
+      return null;
+    }
+    return ScrollSpringSimulation(
+      SpringDescription.withDampingRatio(mass: 1.6, stiffness: 260, ratio: 1),
+      position.pixels,
+      target,
+      velocity * 0.4,
+      tolerance: toleranceFor(position),
+    );
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
+      super.applyPhysicsToUserOffset(position, offset * 0.65);
+
+  @override
+  bool get allowImplicitScrolling => false;
 }
