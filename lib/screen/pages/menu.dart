@@ -66,24 +66,14 @@ class _MenuState extends State<Menu> {
   }
 
   Future<void> _logoutAll() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('모든 기기에서 로그아웃'),
-        content: const Text('현재 계정으로 로그인한 모든 기기의 갱신 세션을 종료할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('로그아웃'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '모든 기기에서 로그아웃',
+      message: '현재 계정으로 로그인한 모든 기기의 갱신 세션을 종료할까요?',
+      confirmLabel: '로그아웃',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     setState(() => _isBusy = true);
     try {
       await _api.logoutAll();
@@ -100,25 +90,14 @@ class _MenuState extends State<Menu> {
   }
 
   Future<void> _deleteCloudBackup() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('클라우드 백업 삭제'),
-        content: const Text('서버에 저장된 암호화 백업만 삭제합니다. 이 기기의 복약 데이터는 유지됩니다.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('백업 삭제'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '클라우드 백업 삭제',
+      message: '서버에 저장된 암호화 백업만 삭제합니다. 이 기기의 복약 데이터는 유지됩니다.',
+      confirmLabel: '백업 삭제',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     setState(() => _isBusy = true);
     try {
       await AppServices.instance.sync.deleteCloudBackup();
@@ -176,12 +155,7 @@ class _MenuState extends State<Menu> {
   }
 
   void _showMessage(String message, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error ? Colors.redAccent : null,
-      ),
-    );
+    ScaffoldMessenger.of(context).showAppSnackBar(message, error: error);
   }
 
   @override
@@ -205,7 +179,7 @@ class _MenuState extends State<Menu> {
                       ? Row(
                           children: [
                             const CircleAvatar(
-                              backgroundColor: Color(0xFFE5EDFF),
+                              backgroundColor: blueTint,
                               child: Icon(Icons.person_outline, color: blue),
                             ),
                             const SizedBox(width: 14),
@@ -335,12 +309,7 @@ class _MenuState extends State<Menu> {
                           child: OutlinedButton.icon(
                             onPressed: _isBusy ? null : _sync,
                             icon: _isBusy
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
+                                ? const AdaptiveSpinner(size: 18)
                                 : const Icon(Icons.sync, size: 18),
                             label: const Text('지금 백업하기'),
                           ),
@@ -403,28 +372,12 @@ class _MenuState extends State<Menu> {
     String? subtitle,
     VoidCallback? onTap, {
     bool destructive = false,
-  }) => Column(
-    children: [
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        leading: Icon(icon, color: destructive ? Colors.red : muted),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: destructive ? Colors.red : ink,
-          ),
-        ),
-        subtitle: subtitle == null
-            ? null
-            : KoreanText(
-                subtitle,
-                style: const TextStyle(color: muted, fontSize: 15),
-              ),
-        trailing: const Icon(Icons.chevron_right, color: muted, size: 20),
-        onTap: onTap,
-      ),
-      const Divider(),
-    ],
+  }) => ListRow(
+    leading: Icon(icon),
+    title: title,
+    subtitle: subtitle,
+    onTap: onTap,
+    destructive: destructive,
+    dense: true,
   );
 }

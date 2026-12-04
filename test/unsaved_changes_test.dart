@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pillnote/app/app_services.dart';
@@ -234,9 +235,9 @@ void main() {
       await tester.dragFrom(const Offset(1, 600), const Offset(700, 0));
       await tester.pumpAndSettle();
       expect(find.byType(MedicationForm), findsOneWidget);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
       await tap(tester, find.byTooltip('뒤로'));
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
       await discard(tester);
       expect(find.byType(MedicationForm), findsNothing);
     },

@@ -233,6 +233,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'the arrival wave runs even while a quick submission is pending',
+    (tester) async {
+      final response = Completer<http.Response>();
+      final api = ApiClient(client: MockClient((_) => response.future));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Verification(email: 'hello@example.com', apiClient: api),
+        ),
+      );
+      final input = find.byType(TextField);
+      await tester.enterText(input, '123456');
+      await tester.pump();
+      expect(tester.widget<TextField>(input).enabled, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(cellColor(tester, 0), isNot(wash));
+      expect(cellColor(tester, 5), wash);
+
+      await tester.pump(const Duration(milliseconds: 1700));
+      expect(cellColor(tester, 0), wash);
+      expect(cellColor(tester, 5), isNot(wash));
+
+      response.complete(
+        http.Response('{"error":{"message":"Invalid code"}}', 400),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).enabled, isTrue);
+      expect(cellColor(tester, 5), wash);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('selection does not add another background or cursor animation', (
     tester,
   ) async {

@@ -76,8 +76,15 @@ void main() {
       await tester.ensureVisible(find.byKey(ValueKey('dose-$id|08:00')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('dose-$id|08:00')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      // The list updates in place with no fold-out; only the top card animates.
       expect(Controller.getPills().single['stock'], 9);
+      expect(find.text('복용 완료'), findsOneWidget);
+      expect(find.text('확인할 복용'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('예정된 복용을 모두 마쳤어요'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.tap(find.text('실행 취소'));
       await tester.pumpAndSettle();
       expect(Controller.getPills().single['stock'], 10);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pillnote/widgets/app_ui.dart';
 import 'package:pillnote/services/app_device_service.dart';
 
 class DevicePrivacy extends StatefulWidget {
@@ -31,14 +32,10 @@ class _DevicePrivacyState extends State<DevicePrivacy> {
       _enabled = value;
       _busy = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          saved
-              ? (value ? '기기 정보 제공을 켰어요.' : '서버의 상세 기기 정보를 지웠어요.')
-              : '선택을 기기에 저장했어요. 서버 반영은 다음 온라인 접속 때 다시 시도합니다.',
-        ),
-      ),
+    ScaffoldMessenger.of(context).showAppSnackBar(
+      saved
+          ? (value ? '기기 정보 제공을 켰어요.' : '서버의 상세 기기 정보를 지웠어요.')
+          : '선택을 기기에 저장했어요. 서버 반영은 다음 온라인 접속 때 다시 시도합니다.',
     );
   }
 
@@ -57,9 +54,8 @@ class _DevicePrivacyState extends State<DevicePrivacy> {
           '로그인한 앱의 운영체제 종류(Android/iOS), 앱 설치별 임의 ID, 로그인 세션과 최근 서버 접속 시각을 계정과 연결해 관리합니다. 알림 권한과는 별개입니다.',
         ),
         const SizedBox(height: 24),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('상세 기기 정보 제공 (선택)'),
+        SettingSwitch(
+          title: '상세 기기 정보 제공 (선택)',
           value: _enabled,
           onChanged: _busy ? null : _change,
         ),

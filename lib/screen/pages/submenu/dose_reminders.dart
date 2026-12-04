@@ -45,11 +45,9 @@ class _DoseRemindersState extends State<DoseReminders> {
               style: TextStyle(color: muted, height: 1.6),
             ),
             const SizedBox(height: 20),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeTrackColor: blue,
-              title: const Text('복용 시간에 알림 받기'),
-              subtitle: const KoreanText('이 기기에서 사용할 알림 설정이에요.'),
+            SettingSwitch(
+              title: '복용 시간에 알림 받기',
+              subtitle: '이 기기에서 사용할 알림 설정이에요.',
               value: reminders.isEnabled,
               onChanged: reminders.isBusy || !reminders.isSupported
                   ? null
@@ -63,9 +61,7 @@ class _DoseRemindersState extends State<DoseReminders> {
                   KoreanText(
                     reminders.statusMessage,
                     style: TextStyle(
-                      color: reminders.lastError == null
-                          ? blue
-                          : Colors.redAccent,
+                      color: reminders.lastError == null ? blue : danger,
                       fontWeight: FontWeight.w600,
                       height: 1.6,
                     ),

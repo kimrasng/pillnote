@@ -6,6 +6,7 @@ import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/widgets/custom_text_field.dart';
 import 'package:pillnote/widgets/auth_layout.dart';
 import 'package:pillnote/widgets/auth_step_route.dart';
+import 'package:pillnote/widgets/common/adaptive.dart';
 
 class Register extends StatefulWidget {
   const Register({super.key, this.apiClient});
@@ -181,13 +182,10 @@ class _RegisterState extends State<Register>
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_isLoading) ...[
-                const SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                    semanticsLabel: '인증번호 요청 중',
-                  ),
+                const AdaptiveSpinner(
+                  size: 22,
+                  color: Colors.white,
+                  semanticsLabel: '인증번호 요청 중',
                 ),
                 const SizedBox(width: 12),
               ],

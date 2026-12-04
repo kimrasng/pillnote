@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
 import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/widgets/app_ui.dart';
@@ -45,12 +46,25 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
   ScheduleDraft get draft => widget.draft;
 
   Future<void> _pickDate(bool isEnd) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: isEnd ? (draft.end ?? draft.start) : draft.start,
-      firstDate: isEnd ? DateUtils.dateOnly(draft.start) : DateTime(2000),
-      lastDate: DateTime(2100),
+    final initial = DateUtils.dateOnly(
+      isEnd ? (draft.end ?? draft.start) : draft.start,
     );
+    final first = isEnd ? DateUtils.dateOnly(draft.start) : DateTime(2000);
+    final last = DateTime(2100);
+    final picked = usesCupertinoStyle(context)
+        ? await showCupertinoDateTimePicker(
+            context,
+            mode: CupertinoDatePickerMode.date,
+            initial: initial,
+            minimum: first,
+            maximum: last,
+          ).then((value) => value == null ? null : DateUtils.dateOnly(value))
+        : await showDatePicker(
+            context: context,
+            initialDate: initial,
+            firstDate: first,
+            lastDate: last,
+          );
     if (picked == null || !mounted) return;
     setState(() {
       if (isEnd) {
@@ -67,19 +81,35 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
 
   Future<void> _pickTime([String? old]) async {
     final pieces = (old ?? '08:00').split(':');
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(
-        hour: int.parse(pieces[0]),
-        minute: int.parse(pieces[1]),
-      ),
+    final initial = TimeOfDay(
+      hour: int.parse(pieces[0]),
+      minute: int.parse(pieces[1]),
     );
+    final TimeOfDay? picked;
+    if (usesCupertinoStyle(context)) {
+      final now = DateTime.now();
+      final value = await showCupertinoDateTimePicker(
+        context,
+        mode: CupertinoDatePickerMode.time,
+        initial: DateTime(
+          now.year,
+          now.month,
+          now.day,
+          initial.hour,
+          initial.minute,
+        ),
+      );
+      picked = value == null ? null : TimeOfDay.fromDateTime(value);
+    } else {
+      picked = await showTimePicker(context: context, initialTime: initial);
+    }
     if (picked == null || !mounted) return;
+    final time = picked;
     setState(() {
       if (old != null) draft.times.remove(old);
       draft.times = Medication.times([
         ...draft.times,
-        '${picked.hour}:${picked.minute.toString().padLeft(2, '0')}',
+        '${time.hour}:${time.minute.toString().padLeft(2, '0')}',
       ]);
     });
     widget.onChanged?.call();
@@ -150,6 +180,8 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
       if (widget.compactPeriod)
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
+          shape: const Border(),
+          collapsedShape: const Border(),
           title: const Text('복용 기간'),
           subtitle: Text(
             '${medicationDateLabel(Medication.dateKey(draft.start))}부터 · '
@@ -172,10 +204,8 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
       trailing: const Icon(Icons.calendar_today_outlined, size: 20),
       onTap: () => _pickDate(false),
     ),
-    SwitchListTile.adaptive(
-      activeTrackColor: blue,
-      contentPadding: EdgeInsets.zero,
-      title: const Text('종료일 없이 계속 복용'),
+    SettingSwitch(
+      title: '종료일 없이 계속 복용',
       value: draft.end == null,
       onChanged: (ongoing) {
         setState(

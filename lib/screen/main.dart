@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/screen/pages/distanc.dart';
 import 'package:pillnote/screen/pages/home.dart';
 import 'package:pillnote/screen/pages/pill.dart';
 import 'package:pillnote/screen/pages/menu.dart';
+import 'package:pillnote/widgets/app_ui.dart';
 
 class Main extends StatefulWidget {
   const Main({super.key});
@@ -99,11 +101,32 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
       ),
       child: NavigationBar(
         selectedIndex: _currentIndex,
-        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+        onDestinationSelected: (i) {
+          if (i != _currentIndex) HapticFeedback.selectionClick();
+          setState(() => _currentIndex = i);
+        },
         backgroundColor: Colors.white,
         elevation: 0,
         height: 70,
-        indicatorColor: const Color(0xFF2563EB).withValues(alpha: 0.1),
+        // The pill-shaped Material indicator looks foreign on iOS tab bars.
+        indicatorColor: usesCupertinoStyle(context)
+            ? Colors.transparent
+            : blue.withValues(alpha: 0.1),
+        overlayColor: usesCupertinoStyle(context)
+            ? const WidgetStatePropertyAll(Colors.transparent)
+            : null,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 12,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+                ? blue
+                : Colors.black54,
+          ),
+        ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: _navItems
             .map(
@@ -121,10 +144,7 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
                   item.icon,
                   width: 24,
                   height: 24,
-                  colorFilter: ColorFilter.mode(
-                    const Color(0xFF2563EB),
-                    BlendMode.srcIn,
-                  ),
+                  colorFilter: ColorFilter.mode(blue, BlendMode.srcIn),
                 ),
                 label: item.label,
               ),

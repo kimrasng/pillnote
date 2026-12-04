@@ -68,7 +68,6 @@ class _PillState extends State<Pill> {
       resizeToAvoidBottomInset: false,
       body: PageScrollView(
         title: '내 약 상자',
-        compactHeading: true,
         subtitle: '약과 복용 일정을 한눈에 확인해요.',
         padding: pills.isEmpty
             ? const EdgeInsets.symmetric(horizontal: 24)
@@ -194,19 +193,16 @@ class _PillState extends State<Pill> {
     color: wash,
     borderRadius: BorderRadius.circular(16),
     clipBehavior: Clip.antiAlias,
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      leading: const Icon(Icons.layers_outlined, color: blue),
-      title: const Text(
-        '약 묶음 관리',
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ListRow(
+        leading: const Icon(Icons.layers_outlined, color: blue),
+        title: '약 묶음 관리',
+        subtitle: '함께 먹는 약의 공통 일정',
+        dense: true,
+        divider: false,
+        onTap: () => _open(const PillGroups()),
       ),
-      subtitle: const Text(
-        '함께 먹는 약의 공통 일정',
-        style: TextStyle(color: muted, fontSize: 15),
-      ),
-      trailing: const Icon(Icons.chevron_right, size: 20, color: muted),
-      onTap: () => _open(const PillGroups()),
     ),
   );
 
@@ -273,7 +269,7 @@ class _PillState extends State<Pill> {
                           style: TextStyle(
                             fontSize: 15,
                             color: Medication.isLowStock(pill)
-                                ? const Color(0xFFB45309)
+                                ? warning
                                 : muted,
                           ),
                         ),

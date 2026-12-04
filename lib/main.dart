@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -69,9 +70,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _messageSubscription = PushNotificationService.instance.foregroundMessages
         .listen((message) {
           final text = PushNotificationService.foregroundMessageText(message);
-          _messengerKey.currentState
-            ?..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(text)));
+          _messengerKey.currentState?.showAppSnackBar(text);
         });
     _sessionSubscription = SessionStore.instance.changes.listen((change) {
       if (change.reason != SessionChangeReason.expired) return;
@@ -81,13 +80,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           MaterialPageRoute<void>(builder: (_) => const Main()),
           (_) => false,
         );
-        _messengerKey.currentState
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('로그인 세션이 만료되었습니다. 로컬 데이터는 유지되며 다시 로그인할 수 있습니다.'),
-            ),
-          );
+        _messengerKey.currentState?.showAppSnackBar(
+          '로그인 세션이 만료되었습니다. 로컬 데이터는 유지되며 다시 로그인할 수 있습니다.',
+        );
       });
     });
   }
@@ -128,6 +123,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final cupertino =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS);
     return MaterialApp(
       scaffoldMessengerKey: _messengerKey,
       navigatorKey: _navigatorKey,
@@ -154,12 +153,37 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2563EB),
-          primary: const Color(0xFF2563EB),
+          seedColor: blue,
+          primary: blue,
+          error: danger,
           surface: Colors.white,
         ),
         fontFamily: 'Pretendard',
         scaffoldBackgroundColor: Colors.white,
+        // iOS uses a soft press highlight instead of Android's ink ripple.
+        splashFactory: cupertino ? NoSplash.splashFactory : null,
+        highlightColor: cupertino ? const Color(0x14000000) : null,
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+          },
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: ink,
+          insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          contentTextStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            color: Colors.white,
+            fontSize: 15,
+          ),
+          actionTextColor: blueOnDark,
+        ),
         dividerTheme: const DividerThemeData(color: line, space: 1),
         textTheme: const TextTheme(
           bodyMedium: TextStyle(color: ink, fontSize: 17, height: 1.45),
@@ -202,7 +226,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          color: const Color(0xFFF1F5F9),
+          color: wash,
         ),
         appBarTheme: const AppBarTheme(
           centerTitle: false,

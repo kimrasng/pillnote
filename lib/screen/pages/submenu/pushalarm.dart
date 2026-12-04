@@ -89,7 +89,7 @@ class _PushalarmState extends State<Pushalarm> {
               decoration: const InputDecoration(
                 labelText: '보호자 이메일',
                 hintText: 'example@example.com',
-                hintStyle: TextStyle(color: Color(0xFF92949E)),
+                hintStyle: TextStyle(color: hintGrey),
                 floatingLabelBehavior: FloatingLabelBehavior.always,
               ),
             ),
@@ -99,7 +99,7 @@ class _PushalarmState extends State<Pushalarm> {
               decoration: const InputDecoration(
                 labelText: '이름 (선택)',
                 hintText: '예: 홍길동',
-                hintStyle: TextStyle(color: Color(0xFF92949E)),
+                hintStyle: TextStyle(color: hintGrey),
                 floatingLabelBehavior: FloatingLabelBehavior.always,
               ),
             ),
@@ -198,26 +198,14 @@ class _PushalarmState extends State<Pushalarm> {
   }
 
   Future<void> _deleteGuardian(Map<String, dynamic> guardian) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('보호자 연결 삭제'),
-        content: Text(
-          '${guardian['name'] ?? guardian['email']} 보호자 연결을 삭제할까요?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '보호자 연결 삭제',
+      message: '${guardian['name'] ?? guardian['email']} 보호자 연결을 삭제할까요?',
+      confirmLabel: '삭제',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     try {
       await ApiClient.instance.deleteGuardian(guardian['id'].toString());
       await _load();
@@ -227,12 +215,7 @@ class _PushalarmState extends State<Pushalarm> {
   }
 
   void _message(String message, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error ? Colors.redAccent : null,
-      ),
-    );
+    ScaffoldMessenger.of(context).showAppSnackBar(message, error: error);
   }
 
   @override
@@ -247,21 +230,10 @@ class _PushalarmState extends State<Pushalarm> {
           ? AppBar(title: const Text('보호자 연결'))
           : null,
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator.adaptive())
           : _error != null
-          ? Padding(
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, textAlign: TextAlign.center),
-                    TextButton(onPressed: _load, child: const Text('다시 시도')),
-                  ],
-                ),
-              ),
-            )
-          : RefreshIndicator(
+          ? ErrorNotice(inline: false, message: _error!, onRetry: _load)
+          : RefreshIndicator.adaptive(
               onRefresh: _load,
               child: PageScrollView(
                 title: '보호자 연결',
@@ -292,12 +264,7 @@ class _PushalarmState extends State<Pushalarm> {
                     ),
                   ),
                   if (_guardians.isEmpty)
-                    const SoftPanel(
-                      child: Text(
-                        '아직 연결된 보호자가 없어요.',
-                        style: TextStyle(color: muted),
-                      ),
-                    )
+                    const EmptyNotice('아직 연결된 보호자가 없어요.')
                   else
                     ..._guardians.map((guardian) {
                       final status = '${guardian['status'] ?? 'pending'}';
@@ -343,13 +310,8 @@ class _PushalarmState extends State<Pushalarm> {
                                 ),
                               ),
                               if (accepted)
-                                SwitchListTile.adaptive(
-                                  activeTrackColor: blue,
-                                  contentPadding: EdgeInsets.zero,
-                                  title: const Text(
-                                    '놓친 복용 알림 보내기',
-                                    style: TextStyle(fontSize: 14),
-                                  ),
+                                SettingSwitch(
+                                  title: '놓친 복용 알림 보내기',
                                   value: enabled,
                                   onChanged: (v) =>
                                       _toggleGuardian(guardian, v),
@@ -383,7 +345,7 @@ class _PushalarmState extends State<Pushalarm> {
                   const SizedBox(height: 24),
                   const SectionLabel('내게 온 초대'),
                   if (_invitations.isEmpty)
-                    const Text('대기 중인 초대가 없어요.', style: TextStyle(color: muted))
+                    const EmptyNotice('대기 중인 초대가 없어요.')
                   else
                     ..._invitations.map(
                       (invitation) => Padding(
@@ -438,10 +400,7 @@ class _PushalarmState extends State<Pushalarm> {
                     OutlinedButton.icon(
                       onPressed: _isRegisteringDevice ? null : _registerDevice,
                       icon: _isRegisteringDevice
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const AdaptiveSpinner(size: 18)
                           : const Icon(Icons.notifications_outlined),
                       label: Text(
                         notifications.isRegistered ? '알림 상태 갱신' : '알림 켜기',

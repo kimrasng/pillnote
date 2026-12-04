@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:pillnote/widgets/common/app_colors.dart';
 
 class MenubarItme extends StatelessWidget {
   final String title;
@@ -23,13 +24,13 @@ class MenubarItme extends StatelessWidget {
     if (iconsvg is IconData) {
       iconWidget = Icon(
         iconsvg as IconData,
-        color: const Color(0xFF2563EB),
+        color: blue,
         size: screenWidth * 0.06,
       );
     } else if (iconsvg is String) {
       iconWidget = SvgPicture.asset(
         iconsvg as String,
-        colorFilter: const ColorFilter.mode(Color(0xFF2563EB), BlendMode.srcIn),
+        colorFilter: const ColorFilter.mode(blue, BlendMode.srcIn),
         width: screenWidth * 0.06,
         height: screenWidth * 0.06,
       );
@@ -41,7 +42,7 @@ class MenubarItme extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(screenWidth * 0.05),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: wash,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: Colors.grey.shade100),
       ),
@@ -53,7 +54,7 @@ class MenubarItme extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                  color: blue.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: iconWidget,

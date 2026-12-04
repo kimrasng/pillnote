@@ -39,9 +39,7 @@ class _AlarmtimeState extends State<Alarmtime> {
       });
       if (!mounted) return;
       Navigator.pop(context);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('알림 설정을 저장했어요.')));
+      ScaffoldMessenger.of(context).showAppSnackBar('알림 설정을 저장했어요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -112,14 +110,10 @@ class _AlarmtimeState extends State<Alarmtime> {
               ),
             ),
             const SizedBox(height: 20),
-            SwitchListTile.adaptive(
-              activeTrackColor: blue,
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                '보호자에게 알림 보내기',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('초대를 수락한 보호자가 필요해요.'),
+            SettingSwitch(
+              title: '보호자에게 알림 보내기',
+              subtitle: '초대를 수락한 보호자가 필요해요.',
+              bold: true,
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),

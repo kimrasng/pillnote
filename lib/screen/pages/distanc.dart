@@ -36,26 +36,14 @@ class _DistancState extends State<Distanc> {
     final permission = await Geolocator.checkPermission();
     if (!mounted) return;
     if (permission == LocationPermission.denied) {
-      final allow = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('가까운 약국을 찾아요'),
-          content: const Text(
-            '현재 위치를 사용하면 주변 약국을 찾을 수 있어요. 허용하지 않아도 지도를 움직여 검색할 수 있어요.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('지도에서 찾기'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('현재 위치 사용'),
-            ),
-          ],
-        ),
+      final allow = await showConfirmDialog(
+        context,
+        title: '가까운 약국을 찾아요',
+        message: '현재 위치를 사용하면 주변 약국을 찾을 수 있어요. 허용하지 않아도 지도를 움직여 검색할 수 있어요.',
+        cancelLabel: '지도에서 찾기',
+        confirmLabel: '현재 위치 사용',
       );
-      if (allow != true || !mounted) return;
+      if (!allow || !mounted) return;
     }
     setState(() {
       _locating = true;
@@ -175,16 +163,12 @@ class _DistancState extends State<Distanc> {
   Future<void> _copy(String label, String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$label를 복사했어요.')));
+    ScaffoldMessenger.of(context).showAppSnackBar('$label를 복사했어요.');
   }
 
   void _notice(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showAppSnackBar(message);
   }
 
   Future<void> _call(Map<String, dynamic> pharmacy) async {
@@ -272,7 +256,7 @@ class _DistancState extends State<Distanc> {
                     ),
                   ),
                 ),
-                if (distance != null) _DistanceChip(distance),
+                if (distance != null) InfoChip(distance),
               ],
             ),
             const SizedBox(height: 16),
@@ -328,7 +312,7 @@ class _DistancState extends State<Distanc> {
             label: '현재 위치',
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF0EA5E9),
+                color: myLocation,
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 3),
                 boxShadow: const [
@@ -453,10 +437,7 @@ class _DistancState extends State<Distanc> {
                 tooltip: '현재 위치로 찾기',
                 onPressed: _locating ? null : _location,
                 icon: _locating
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const AdaptiveSpinner()
                     : const Icon(Icons.my_location, color: blue),
               ),
             ),
@@ -475,33 +456,16 @@ class _DistancState extends State<Distanc> {
 
   Widget _results() {
     if (_error != null) {
-      return SoftPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(_error!, style: const TextStyle(color: muted, height: 1.6)),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: _loading ? null : _searchMapArea,
-                  child: const Text('지도 지역으로 검색'),
-                ),
-                TextButton(
-                  onPressed: _locating ? null : _location,
-                  child: const Text('현재 위치 다시 시도'),
-                ),
-              ],
-            ),
-          ],
-        ),
+      return ErrorNotice(
+        message: _error!,
+        retryLabel: '지도 지역으로 다시 검색',
+        onRetry: _loading ? null : _searchMapArea,
       );
     }
     if (_loading && _pharmacies.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: CircularProgressIndicator.adaptive()),
       );
     }
     if (_pharmacies.isEmpty) {
@@ -593,78 +557,68 @@ class _PharmacyTile extends StatelessWidget {
   final VoidCallback onTap, onDetails, onCall, onMap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: selected ? const Color(0xFFEFF4FF) : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: selected ? blue : line),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => CardRow(
+    selected: selected,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${pharmacy['name'] ?? '약국'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                              color: ink,
-                            ),
-                          ),
+                    Flexible(
+                      child: Text(
+                        '${pharmacy['name'] ?? '약국'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          color: ink,
                         ),
-                        if (distance != null) ...[
-                          const SizedBox(width: 8),
-                          _DistanceChip(distance!),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${pharmacy['address'] ?? '주소 정보 없음'}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: muted,
-                        fontSize: 13,
-                        height: 1.5,
                       ),
                     ),
+                    if (distance != null) ...[
+                      const SizedBox(width: 8),
+                      InfoChip(distance!),
+                    ],
                   ],
                 ),
-              ),
-              if ('${pharmacy['phone'] ?? ''}'.trim().isNotEmpty)
-                IconButton(
-                  tooltip: '전화 걸기',
-                  onPressed: onCall,
-                  icon: const Icon(Icons.call_outlined, color: blue),
+                const SizedBox(height: 4),
+                Text(
+                  '${pharmacy['address'] ?? '주소 정보 없음'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: muted,
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
                 ),
-              IconButton(
-                tooltip: '네이버 지도에서 열기',
-                onPressed: onMap,
-                icon: const Icon(Icons.map_outlined, color: blue),
-              ),
-              IconButton(
-                tooltip: '약국 정보 보기',
-                onPressed: onDetails,
-                icon: const Icon(Icons.info_outline, color: muted),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          if ('${pharmacy['phone'] ?? ''}'.trim().isNotEmpty)
+            IconButton(
+              tooltip: '전화 걸기',
+              onPressed: onCall,
+              icon: const Icon(Icons.call_outlined, color: blue),
+            ),
+          IconButton(
+            tooltip: '네이버 지도에서 열기',
+            onPressed: onMap,
+            icon: const Icon(Icons.map_outlined, color: blue),
+          ),
+          IconButton(
+            tooltip: '약국 정보 보기',
+            onPressed: onDetails,
+            icon: const Icon(Icons.info_outline, color: muted),
+          ),
+        ],
       ),
     ),
   );
@@ -697,27 +651,6 @@ class _ActionButtons extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-class _DistanceChip extends StatelessWidget {
-  const _DistanceChip(this.label);
-  final String label;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: const Color(0xFFE8F0FE),
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        color: blue,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
   );
 }
 

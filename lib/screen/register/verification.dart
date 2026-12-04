@@ -4,6 +4,9 @@ import 'package:pillnote/app/app_services.dart';
 import '../../services/api_client.dart';
 import '../../widgets/auth_layout.dart';
 import '../../widgets/auth_step_route.dart';
+import 'package:pillnote/widgets/common/app_colors.dart';
+import 'package:pillnote/widgets/common/app_snack_bar.dart';
+import '../../widgets/common/adaptive.dart';
 import '../../widgets/home_entry_route.dart';
 import '../../widgets/verification_code_field.dart';
 import '../main.dart';
@@ -82,9 +85,7 @@ class _VerificationState extends State<Verification>
     if (_isReturning || _isLoading || _isResending) return;
     final code = codeController.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('6자리 인증번호를 입력해주세요.')));
+      ScaffoldMessenger.of(context).showAppSnackBar('6자리 인증번호를 입력해주세요.');
       return;
     }
 
@@ -114,20 +115,14 @@ class _VerificationState extends State<Verification>
       );
     } on ApiException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context).showAppSnackBar(error.message);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isDeletingAccount
-                  ? '계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.'
-                  : '로그인 처리 중 오류가 발생했습니다.',
-            ),
-          ),
+        ScaffoldMessenger.of(context).showAppSnackBar(
+          _isDeletingAccount
+              ? '계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.'
+              : '로그인 처리 중 오류가 발생했습니다.',
         );
       }
     } finally {
@@ -149,24 +144,18 @@ class _VerificationState extends State<Verification>
         _arrivalSequence++;
         _debugCode = debugCode;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            debugCode == null ? '인증번호를 다시 발송했습니다.' : '개발용 인증번호: $debugCode',
-          ),
-        ),
+      ScaffoldMessenger.of(context).showAppSnackBar(
+        debugCode == null ? '인증번호를 다시 발송했습니다.' : '개발용 인증번호: $debugCode',
       );
     } on ApiException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context).showAppSnackBar(error.message);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('인증번호를 보내지 못했어요. 다시 시도하세요.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('인증번호를 보내지 못했어요. 다시 시도하세요.');
       }
     } finally {
       if (mounted) setState(() => _isResending = false);
@@ -230,7 +219,7 @@ class _VerificationState extends State<Verification>
               padding: const EdgeInsets.only(top: 12),
               child: Text(
                 '개발 환경 인증번호: $_debugCode',
-                style: const TextStyle(color: Color(0xFF2563EB)),
+                style: const TextStyle(color: blue),
               ),
             ),
           Align(
@@ -254,26 +243,20 @@ class _VerificationState extends State<Verification>
               padding: const EdgeInsets.only(top: 12),
               child: Text(
                 '계정을 삭제하면 모든 서버 백업과 이 기기의 복약 데이터가 삭제돼요.',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: const TextStyle(color: danger),
               ),
             ),
         ],
         actions: [
           FilledButton(
             style: _isDeletingAccount
-                ? FilledButton.styleFrom(backgroundColor: Colors.red)
+                ? FilledButton.styleFrom(backgroundColor: danger)
                 : null,
             onPressed: _isLoading || _isResending || _isReturning
                 ? null
                 : _handleVerify,
             child: _isLoading
-                ? const SizedBox.square(
-                    dimension: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
+                ? const AdaptiveSpinner(size: 22, color: Colors.white)
                 : Text(_isDeletingAccount ? '계정 삭제' : '인증 완료'),
           ),
           if (Navigator.canPop(context)) ...[

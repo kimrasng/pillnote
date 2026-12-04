@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:pillnote/app/app_services.dart';
-import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/screen/management/medication_form.dart';
 import 'package:pillnote/widgets/app_ui.dart';
@@ -108,72 +107,27 @@ class _PillinfoState extends State<Pillinfo> {
           ? AppBar(title: const Text('약 정보'))
           : null,
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator.adaptive())
           : pill == null || _error != null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_error ?? '약 정보를 찾지 못했어요.'),
-                  TextButton(onPressed: _load, child: const Text('다시 시도')),
-                ],
-              ),
+          ? ErrorNotice(
+              inline: false,
+              message: _error ?? '약 정보를 찾지 못했어요.',
+              onRetry: _load,
             )
           : PageScrollView(
               title: '약 정보',
               compactHeading: true,
               showBackButton: true,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PillAvatar(pill, size: 64),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            Medication.name(pill),
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              height: 1.4,
-                            ),
-                          ),
-                          if ('${pill['strength'] ?? ''}'.isNotEmpty)
-                            Text(
-                              '${pill['strength']}',
-                              style: const TextStyle(color: muted),
-                            ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${pill['ENTP_NAME'] ?? '직접 등록한 약'}',
-                            style: const TextStyle(color: muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                PillHeader(pill, manufacturerFallback: '직접 등록한 약'),
                 const SizedBox(height: 24),
                 if (consumer.isEmpty)
-                  SoftPanel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _guidanceError ??
-                              '제공된 복용 안내가 없어요. 약 포장이나 처방전의 안내를 확인하세요.',
-                          style: const TextStyle(color: muted, height: 1.6),
-                        ),
-                        if (_guidanceError != null)
-                          TextButton(
-                            onPressed: _load,
-                            child: const Text('안내 다시 불러오기'),
-                          ),
-                      ],
-                    ),
+                  ErrorNotice(
+                    message:
+                        _guidanceError ??
+                        '제공된 복용 안내가 없어요. 약 포장이나 처방전의 안내를 확인하세요.',
+                    retryLabel: '다시 시도',
+                    onRetry: _guidanceError == null ? null : _load,
                   )
                 else ...[
                   _section('효능 · 효과', consumer['efficacy']),
@@ -189,6 +143,9 @@ class _PillinfoState extends State<Pillinfo> {
                 const Divider(),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
                   childrenPadding: const EdgeInsets.only(bottom: 16),
                   title: const Text(
                     '모양 · 색상 등 식별 정보',
@@ -202,6 +159,7 @@ class _PillinfoState extends State<Pillinfo> {
                           pill,
                           size: 160,
                           width: double.infinity,
+                          alignment: Alignment.centerLeft,
                         ),
                       ),
                     _detail('분류', pill['CLASS_NAME']),

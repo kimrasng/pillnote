@@ -41,9 +41,8 @@ class _PillGroupEditState extends State<PillGroupEdit> {
     super.dispose();
   }
 
-  void _message(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _message(String message) =>
+      ScaffoldMessenger.of(context).showAppSnackBar(message);
   Future<void> _save() async {
     if (_saving) return;
     if (!_form.currentState!.validate()) return;
@@ -75,28 +74,14 @@ class _PillGroupEditState extends State<PillGroupEdit> {
 
   Future<void> _delete() async {
     if (_saving) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('약 묶음을 삭제할까요?'),
-        content: const Text('묶음의 공통 일정만 삭제됩니다. 포함된 약과 지난 복용 기록은 유지돼요.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '약 묶음을 삭제할까요?',
+      message: '묶음의 공통 일정만 삭제됩니다. 포함된 약과 지난 복용 기록은 유지돼요.',
+      confirmLabel: '삭제',
+      destructive: true,
     );
-    if (confirmed != true || !mounted || _saving) return;
+    if (!confirmed || !mounted || _saving) return;
     setState(() => _saving = true);
     try {
       await AppServices.instance.medications.removeGroup(
@@ -126,6 +111,7 @@ class _PillGroupEditState extends State<PillGroupEdit> {
             onChanged: () => setState(() {}),
             child: PageScrollView(
               title: widget.group == null ? '약 묶음 만들기' : '약 묶음 수정',
+              compactHeading: true,
               subtitle: '함께 복용하는 약과 공통 일정을 정해요.',
               showBackButton: true,
               trailing: widget.group == null
@@ -153,10 +139,9 @@ class _PillGroupEditState extends State<PillGroupEdit> {
                     style: const TextStyle(color: blue, fontSize: 15),
                   ),
                 ),
-                if (pills.isEmpty)
-                  const SoftPanel(child: KoreanText('내 약 상자에서 먼저 약을 추가하세요.')),
+                if (pills.isEmpty) const EmptyNotice('내 약 상자에서 먼저 약을 추가하세요.'),
                 ...pills.map(
-                  (pill) => CheckboxListTile(
+                  (pill) => CheckboxListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                     title: KoreanText(Medication.name(pill)),

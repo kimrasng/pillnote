@@ -195,7 +195,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('저장한 약'), findsOneWidget);
-      expect(find.text('안내 다시 불러오기'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '다시 시도'), findsOneWidget);
       expect(find.text('약 정보를 찾지 못했어요.'), findsNothing);
       expect(Controller.getPills(), hasLength(1));
     },

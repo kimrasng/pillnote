@@ -38,7 +38,6 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
   );
   Timer? _arrivalTimer;
   bool _arrivalInitialized = false;
-  bool _arrivalPending = false;
   bool _reduceMotion = false;
   int _tappedCell = 0;
 
@@ -53,12 +52,12 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (!_arrivalInitialized) {
-      _arrivalInitialized = true;
-      _arrivalPending = true;
+    if (_reduceMotion) {
+      _cancelArrival();
+    } else if (!_arrivalInitialized) {
       _playArrival();
     }
-    _syncAnimation();
+    _arrivalInitialized = true;
   }
 
   @override
@@ -69,10 +68,8 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
       widget.controller.addListener(_refresh);
     }
     if (oldWidget.arrivalSequence != widget.arrivalSequence) {
-      _arrivalPending = true;
       _playArrival();
     }
-    _syncAnimation();
   }
 
   int? get _activeCell {
@@ -85,17 +82,6 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
     return math.min(offset, value.text.length).clamp(0, 5);
   }
 
-  void _syncAnimation() {
-    if (_reduceMotion) {
-      _arrivalPending = false;
-      _cancelArrival();
-    } else if (!widget.enabled) {
-      _cancelArrival();
-    } else if (_arrivalPending) {
-      _playArrival();
-    }
-  }
-
   void _cancelArrival() {
     _arrivalTimer?.cancel();
     _arrivalTimer = null;
@@ -105,14 +91,13 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
 
   void _playArrival() {
     _cancelArrival();
-    if (_reduceMotion) _arrivalPending = false;
-    if (_reduceMotion || !widget.enabled) return;
-    _arrivalPending = false;
+    if (_reduceMotion) return;
     _arrivalTimer = Timer(widget.arrivalDelay, () {
       _arrivalTimer = null;
       if (!mounted) return;
+      // A pending verification disables input without interrupting the wave.
       _arrival.forward(from: 0);
-      if (widget.autofocus) _focusNode.requestFocus();
+      if (widget.autofocus && widget.enabled) _focusNode.requestFocus();
     });
   }
 
@@ -238,11 +223,8 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
                                   decoration: BoxDecoration(
                                     color: Color.lerp(
                                       wash,
-                                      Color.alphaBlend(
-                                        blue.withValues(alpha: .055),
-                                        wash,
-                                      ),
-                                      _waveStrength(index),
+                                      blue,
+                                      .12 * _waveStrength(index),
                                     ),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(

@@ -9,6 +9,8 @@ import 'package:pillnote/screen/features/pillsearch.dart';
 import 'package:pillnote/screen/management/pilmanagement.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 
+const _checkDuration = Duration(milliseconds: 240);
+
 class Home extends StatefulWidget {
   const Home({super.key});
   @override
@@ -47,6 +49,7 @@ class _HomeState extends State<Home> {
 
   DateTime _date = DateUtils.dateOnly(DateTime.now());
   final Set<String> _busy = {};
+
   Future<void> _open(Widget page) async {
     await Navigator.push(
       context,
@@ -57,42 +60,46 @@ class _HomeState extends State<Home> {
 
   Future<void> _toggle(ScheduledDose dose, bool taken) async {
     if (_busy.contains(dose.key)) return;
-    setState(() => _busy.add(dose.key));
     final date = Medication.dateKey(_date);
     if (taken) {
-      await AppServices.instance.intakes.undoIntake(
-        dose.pillId,
-        dose.time,
-        date: date,
-      );
+      HapticFeedback.lightImpact();
     } else {
-      await AppServices.instance.intakes.recordIntake(
-        dose.pillId,
-        dose.time,
-        date: date,
-      );
+      HapticFeedback.mediumImpact();
+    }
+    setState(() => _busy.add(dose.key));
+    final intakes = AppServices.instance.intakes;
+    var saved = false;
+    try {
+      if (taken) {
+        await intakes.undoIntake(dose.pillId, dose.time, date: date);
+      } else {
+        await intakes.recordIntake(dose.pillId, dose.time, date: date);
+      }
+      saved = true;
+    } catch (_) {
+      // Reported below once the widget is known to be mounted.
     }
     if (!mounted) return;
     setState(() => _busy.remove(dose.key));
+    if (!saved) {
+      ScaffoldMessenger.of(
+        context,
+      ).showAppSnackBar(taken ? '복용 기록을 취소하지 못했어요.' : '복용 기록을 저장하지 못했어요.');
+      return;
+    }
     if (!taken) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text('복용을 기록했어요.'),
-            action: SnackBarAction(
-              label: '실행 취소',
-              onPressed: () async {
-                await AppServices.instance.intakes.undoIntake(
-                  dose.pillId,
-                  dose.time,
-                  date: date,
-                );
-                if (mounted) setState(() {});
-              },
-            ),
-          ),
-        );
+      ScaffoldMessenger.of(context).showAppSnackBar(
+        '복용을 기록했어요.',
+        actionLabel: '실행 취소',
+        onAction: () async {
+          await AppServices.instance.intakes.undoIntake(
+            dose.pillId,
+            dose.time,
+            date: date,
+          );
+          if (mounted) setState(() {});
+        },
+      );
     }
   }
 
@@ -272,14 +279,15 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final today = DateUtils.dateOnly(DateTime.now());
     final isToday = DateUtils.isSameDay(_date, today);
     final future = _date.isAfter(today);
     final plan = AppServices.instance.dailyDosePlan(_date);
     final pills = AppServices.instance.medications.getPills();
     final doses = plan.doses;
-    final pending = plan.pending;
     final completed = plan.completed;
+    final pending = plan.pending;
     final next = plan.next;
     final progress = plan.progress;
     return Scaffold(
@@ -302,7 +310,7 @@ class _HomeState extends State<Home> {
           ),
           _buildCalendar(today),
           AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
+            duration: reduceMotion
                 ? Duration.zero
                 : const Duration(milliseconds: 280),
             curve: Curves.easeOutCubic,
@@ -348,63 +356,116 @@ class _HomeState extends State<Home> {
               children: [
                 if (doses.isNotEmpty)
                   SoftPanel(
-                    color: const Color(0xFFEFF5FF),
+                    color: blueWash,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          next == null
-                              ? '예정된 복용을 모두 마쳤어요'
-                              : future
-                              ? '예정된 복용'
-                              : '다음으로 확인할 복용',
-                          style: const TextStyle(
-                            color: blue,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                        AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.topLeft,
+                            children: [...previous, ?current],
+                          ),
+                          child: Text(
+                            next == null
+                                ? '예정된 복용을 모두 마쳤어요'
+                                : future
+                                ? '예정된 복용'
+                                : '다음으로 확인할 복용',
+                            key: ValueKey(
+                              next == null ? 'done' : (future ? 'f' : 'n'),
+                            ),
+                            style: const TextStyle(
+                              color: blue,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
-                        if (next == null)
-                          const KoreanText(
-                            '오늘도 잘 챙기셨어요',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              height: 1.4,
+                        AnimatedSize(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topLeft,
+                          child: AnimatedSwitcher(
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.topLeft,
+                              children: [...previous, ?current],
                             ),
-                          )
-                        else ...[
-                          Text(
-                            next.time,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween(
+                                      begin: const Offset(0, 0.15),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: next == null
+                                ? const KoreanText(
+                                    '오늘도 잘 챙기셨어요',
+                                    key: ValueKey('all-done'),
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.4,
+                                    ),
+                                  )
+                                : Column(
+                                    key: ValueKey('next-${next.key}'),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        next.time,
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      KoreanText(
+                                        Medication.name(next.pill),
+                                        key: const ValueKey('next-dose-name'),
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                           ),
-                          const SizedBox(height: 4),
-                          KoreanText(
-                            Medication.name(next.pill),
-                            key: const ValueKey('next-dose-name'),
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
+                        ),
                         const SizedBox(height: 16),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: Semantics(
                             container: true,
-                            child: LinearProgressIndicator(
-                              semanticsLabel:
-                                  '복용 진행, ${completed.length}/${doses.length}회 완료',
-                              value: progress,
-                              minHeight: 6,
-                              backgroundColor: const Color(0xFFDCE8FF),
-                              color: blue,
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(end: progress),
+                              duration: reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 450),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, value, _) =>
+                                  LinearProgressIndicator(
+                                    semanticsLabel:
+                                        '복용 진행, ${completed.length}/${doses.length}회 완료',
+                                    value: value,
+                                    minHeight: 6,
+                                    backgroundColor: blueTint,
+                                    color: blue,
+                                  ),
                             ),
                           ),
                         ),
@@ -463,6 +524,7 @@ class _HomeState extends State<Home> {
       lastTime = dose.time;
       final dosage = (dose.pill['dosage'] as num?) ?? 1;
       return Column(
+        key: ValueKey('row-${dose.key}-$taken'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showTime)
@@ -529,36 +591,17 @@ class _HomeState extends State<Home> {
                 label:
                     '${Medication.name(dose.pill)} ${dose.time} ${taken ? '복용 취소' : '복용 체크'}',
                 button: true,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    key: ValueKey('dose-${dose.key}'),
-                    tooltip: taken
-                        ? '복용 취소'
-                        : future
-                        ? '예정일에 체크할 수 있어요'
-                        : '복용 체크',
-                    onPressed: future || _busy.contains(dose.key)
-                        ? null
-                        : () => _toggle(dose, taken),
-                    icon: _busy.contains(dose.key)
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            taken
-                                ? Icons.check_circle_rounded
-                                : Icons.radio_button_unchecked,
-                            color: taken
-                                ? blue
-                                : future
-                                ? controlBorder
-                                : muted,
-                            size: 30,
-                          ),
-                  ),
+                child: _DoseCheckButton(
+                  key: ValueKey('dose-${dose.key}'),
+                  checked: taken,
+                  enabled: !future && !_busy.contains(dose.key),
+                  future: future,
+                  tooltip: taken
+                      ? '복용 취소'
+                      : future
+                      ? '예정일에 체크할 수 있어요'
+                      : '복용 체크',
+                  onPressed: () => _toggle(dose, taken),
                 ),
               ),
             ],
@@ -568,6 +611,128 @@ class _HomeState extends State<Home> {
       );
     }).toList();
   }
+}
+
+/// A round check that fills in place when a dose is recorded.
+class _DoseCheckButton extends StatefulWidget {
+  const _DoseCheckButton({
+    super.key,
+    required this.checked,
+    required this.enabled,
+    required this.future,
+    required this.tooltip,
+    required this.onPressed,
+  });
+  final bool checked, enabled, future;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  State<_DoseCheckButton> createState() => _DoseCheckButtonState();
+}
+
+class _DoseCheckButtonState extends State<_DoseCheckButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _checkDuration,
+    value: widget.checked ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(covariant _DoseCheckButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.checked == oldWidget.checked) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = widget.checked ? 1 : 0;
+    } else if (widget.checked) {
+      _controller.forward();
+    } else {
+      _controller.animateBack(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final idle = widget.future ? controlBorder : muted;
+    return Tooltip(
+      message: widget.tooltip,
+      child: InkResponse(
+        onTap: widget.enabled ? widget.onPressed : null,
+        radius: 26,
+        child: SizedBox.square(
+          dimension: 48,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = _controller.value;
+              final fill = Curves.easeOut.transform((t / .5).clamp(0, 1));
+              final check = Curves.easeOutCubic.transform(
+                ((t - .25) / .75).clamp(0, 1),
+              );
+              final scale = 1 - .06 * math.sin(math.pi * t);
+              return Center(
+                child: Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color.lerp(Colors.transparent, blue, fill),
+                      border: Border.all(
+                        color: Color.lerp(idle, blue, fill)!,
+                        width: 2,
+                      ),
+                    ),
+                    child: CustomPaint(painter: _CheckPainter(progress: check)),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckPainter extends CustomPainter {
+  const _CheckPainter({required this.progress});
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+    final path = Path()
+      ..moveTo(size.width * .27, size.height * .52)
+      ..lineTo(size.width * .43, size.height * .68)
+      ..lineTo(size.width * .74, size.height * .36);
+    final metric = path.computeMetrics().first;
+    canvas.drawPath(
+      metric.extractPath(0, metric.length * progress),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CheckPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 class _DialSnapPhysics extends ScrollPhysics {

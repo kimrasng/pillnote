@@ -83,9 +83,8 @@ class _MedicationFormState extends State<MedicationForm> {
     super.dispose();
   }
 
-  void _message(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _message(String message) =>
+      ScaffoldMessenger.of(context).showAppSnackBar(message);
 
   Future<void> _save() async {
     if (_saving || _savedPill != null) return;
@@ -272,11 +271,9 @@ class _MedicationFormState extends State<MedicationForm> {
       ),
       const SizedBox(height: 16),
     ],
-    SwitchListTile.adaptive(
-      activeTrackColor: blue,
-      contentPadding: EdgeInsets.zero,
-      title: const Text('남은 약 수량 관리'),
-      subtitle: const Text('선택 사항이에요. 나중에 설정해도 돼요.'),
+    SettingSwitch(
+      title: '남은 약 수량 관리',
+      subtitle: '선택 사항이에요. 나중에 설정해도 돼요.',
       value: _trackStock,
       onChanged: (value) => setState(() => _trackStock = value),
     ),
@@ -334,7 +331,7 @@ class _MedicationFormState extends State<MedicationForm> {
                 else
                   _nameField(),
                 const SizedBox(height: 16),
-                CheckboxListTile(
+                CheckboxListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text('나중에 시간 설정'),
@@ -459,27 +456,12 @@ class _MedicationFormState extends State<MedicationForm> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              FilledButton(
-                onPressed: () =>
-                    Navigator.pop(context, MedicationFormResult.saved),
-                child: const Text('완료'),
-              ),
-              TextButton(
-                onPressed: () =>
-                    Navigator.pop(context, MedicationFormResult.addAnother),
-                child: const Text('다른 약 추가'),
-              ),
-            ],
-          ),
-        ),
+      bottomNavigationBar: BottomActionBar(
+        label: '완료',
+        onPressed: () => Navigator.pop(context, MedicationFormResult.saved),
+        secondaryLabel: '다른 약 추가',
+        onSecondary: () =>
+            Navigator.pop(context, MedicationFormResult.addAnother),
       ),
     );
   }

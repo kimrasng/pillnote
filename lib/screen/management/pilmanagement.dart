@@ -41,26 +41,13 @@ class _PilmanagementState extends State<Pilmanagement> {
   Future<void> _archive(Map<String, dynamic> pill) async {
     final archived = pill['archived'] == true;
     if (!archived) {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('이 약을 보관할까요?'),
-          content: const Text(
-            '앞으로의 복용 일정에서 제외됩니다. 지난 기록과 약 정보는 보관되며 언제든 다시 꺼낼 수 있어요.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('보관'),
-            ),
-          ],
-        ),
+      final confirm = await showConfirmDialog(
+        context,
+        title: '이 약을 보관할까요?',
+        message: '앞으로의 복용 일정에서 제외됩니다. 지난 기록과 약 정보는 보관되며 언제든 다시 꺼낼 수 있어요.',
+        confirmLabel: '보관',
       );
-      if (confirm != true) return;
+      if (!confirm) return;
     }
     await AppServices.instance.medications.archivePill(
       widget.pillId,
@@ -95,39 +82,11 @@ class _PilmanagementState extends State<Pilmanagement> {
         showBackButton: true,
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PillAvatar(pill, size: 64),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    KoreanText(
-                      Medication.name(pill),
-                      style: const TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700,
-                        height: 1.35,
-                      ),
-                    ),
-                    if ('${pill['strength'] ?? ''}'.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '${pill['strength']}',
-                        style: const TextStyle(color: muted),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    Text(
-                      '${pill['ENTP_NAME'] ?? '직접 등록한 약'}',
-                      style: const TextStyle(color: muted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          PillHeader(
+            pill,
+            titleSize: 25,
+            manufacturerFallback: '직접 등록한 약',
+            fullWidthImage: true,
           ),
           const SizedBox(height: 28),
           if (pill['archived'] == true) ...[
@@ -138,10 +97,7 @@ class _PilmanagementState extends State<Pilmanagement> {
           ],
           SectionLabel(
             '복용 일정',
-            trailing: TextButton(
-              onPressed: () => _edit(pill),
-              child: const Text('수정'),
-            ),
+            trailing: SectionAction('수정', onPressed: () => _edit(pill)),
           ),
           SoftPanel(
             child: Column(
@@ -171,7 +127,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                   const SizedBox(height: 8),
                   const KoreanText(
                     '복용 기간이 끝났어요. 다시 복용하려면 기간을 수정하세요.',
-                    style: TextStyle(color: Color(0xFFB45309)),
+                    style: TextStyle(color: warning),
                   ),
                 ],
                 if (memberships.isNotEmpty) ...[
@@ -200,9 +156,9 @@ class _PilmanagementState extends State<Pilmanagement> {
           const SizedBox(height: 12),
           SectionLabel(
             '남은 약',
-            trailing: TextButton(
+            trailing: SectionAction(
+              Medication.tracksStock(pill) ? '수량 수정' : '설정',
               onPressed: () => _stock(pill),
-              child: Text(Medication.tracksStock(pill) ? '수량 수정' : '설정'),
             ),
           ),
           SoftPanel(
@@ -224,9 +180,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                       ? '몇 회분 남지 않았어요. 보유 수량을 확인하세요.'
                       : '수량은 선택 사항이에요. 복용 체크는 언제든 가능해요.',
                   style: TextStyle(
-                    color: Medication.isLowStock(pill)
-                        ? const Color(0xFFB45309)
-                        : muted,
+                    color: Medication.isLowStock(pill) ? warning : muted,
                     fontSize: 15,
                   ),
                 ),
@@ -235,11 +189,9 @@ class _PilmanagementState extends State<Pilmanagement> {
           ),
           const SizedBox(height: 24),
           const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.info_outline, color: muted),
-            title: const Text('약 정보 · 복용 안내'),
-            trailing: const Icon(Icons.chevron_right),
+          ListRow(
+            leading: const Icon(Icons.info_outline),
+            title: '약 정보 · 복용 안내',
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
@@ -247,18 +199,17 @@ class _PilmanagementState extends State<Pilmanagement> {
               ),
             ),
           ),
-          const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
+          ListRow(
             leading: Icon(
               pill['archived'] == true
                   ? Icons.unarchive_outlined
                   : Icons.archive_outlined,
-              color: muted,
             ),
-            title: Text(pill['archived'] == true ? '다시 관리하기' : '이 약 보관하기'),
-            subtitle: const Text('지난 복용 기록을 유지해요.'),
+            title: pill['archived'] == true ? '다시 관리하기' : '이 약 보관하기',
+            subtitle: '지난 복용 기록을 유지해요.',
+            trailing: const SizedBox.shrink(),
             onTap: () => _archive(pill),
+            divider: false,
           ),
         ],
       ),
@@ -317,10 +268,8 @@ class _StockEditorState extends State<_StockEditor> {
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
-                SwitchListTile.adaptive(
-                  activeTrackColor: blue,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('수량 관리'),
+                SettingSwitch(
+                  title: '수량 관리',
                   value: _tracking,
                   onChanged: (value) => setState(() => _tracking = value),
                 ),

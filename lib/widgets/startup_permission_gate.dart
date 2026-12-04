@@ -88,9 +88,7 @@ class _StartupPermissionGateState extends State<StartupPermissionGate>
     setState(() => _ready = true);
     widget.onCompleted?.call();
     if (widget.service.lastError case final String error) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context).showAppSnackBar(error);
     }
   }
 

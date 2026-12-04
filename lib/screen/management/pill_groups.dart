@@ -27,6 +27,7 @@ class _PillGroupsState extends State<PillGroups> {
       resizeToAvoidBottomInset: false,
       body: PageScrollView(
         title: '약 묶음',
+        compactHeading: true,
         subtitle: '함께 먹는 약을 한 번에 관리해요. 개별 약의 일정과 겹쳐도 복용 체크는 한 번만 해요.',
         showBackButton: true,
         children: [
@@ -39,23 +40,11 @@ class _PillGroupsState extends State<PillGroups> {
           ...groups.map((group) {
             final ids = group['pillIds'] as List? ?? [];
             final members = pills.where((p) => ids.contains(p['id']));
-            return Column(
-              children: [
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  title: Text(
-                    '${group['name']}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '${members.map(Medication.name).join(' · ')}\n${Medication.times(group['times']).join(' · ')}${Medication.isEnded(group) ? ' · 복용 종료' : ''}',
-                    style: const TextStyle(height: 1.7),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _edit(group),
-                ),
-                const Divider(),
-              ],
+            return ListRow(
+              title: '${group['name']}',
+              subtitle:
+                  '${members.map(Medication.name).join(' · ')}\n${Medication.times(group['times']).join(' · ')}${Medication.isEnded(group) ? ' · 복용 종료' : ''}',
+              onTap: () => _edit(group),
             );
           }),
         ],

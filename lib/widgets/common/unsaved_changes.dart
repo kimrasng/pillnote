@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'adaptive.dart';
+
 /// Checks live draft values, including edits made inside child widgets.
 ///
 /// Native iOS edge swipes are disabled for changed drafts because canPop must
@@ -32,29 +34,18 @@ class _UnsavedChangesState<T> extends State<UnsavedChanges<T>> {
     }
     _prompting = true;
     try {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('변경 사항을 버릴까요?'),
-          content: const Text('저장하지 않은 변경 사항이 있어요.'),
-          actions: [
-            TextButton(
-              key: const ValueKey('keep-editing'),
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('계속 수정'),
-            ),
-            TextButton(
-              key: const ValueKey('discard-changes'),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('버리기'),
-            ),
-          ],
-        ),
+      final discard = await showConfirmDialog(
+        context,
+        title: '변경 사항을 버릴까요?',
+        message: '저장하지 않은 변경 사항이 있어요.',
+        cancelLabel: '계속 수정',
+        confirmLabel: '버리기',
+        destructive: true,
+        filledConfirm: false,
+        cancelKey: const ValueKey('keep-editing'),
+        confirmKey: const ValueKey('discard-changes'),
       );
-      if (discard == true && mounted && !widget.busy) {
+      if (discard && mounted && !widget.busy) {
         Navigator.of(context).pop(result);
       }
     } finally {

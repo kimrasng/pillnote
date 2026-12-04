@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:pillnote/models/medication.dart';
 
 import 'common/app_colors.dart';
+import 'common/components.dart';
 import 'common/korean_text.dart';
 
+export 'common/adaptive.dart';
 export 'common/app_colors.dart';
+export 'common/app_snack_bar.dart';
+export 'common/components.dart';
 export 'common/content_reveal.dart';
 export 'common/korean_text.dart';
 export 'common/page_scroll_view.dart';
@@ -93,27 +97,43 @@ class EmptyState extends StatelessWidget {
 }
 
 class PillAvatar extends StatelessWidget {
-  const PillAvatar(this.pill, {super.key, this.size = 48, this.width});
+  const PillAvatar(
+    this.pill, {
+    super.key,
+    this.size = 48,
+    this.width,
+    this.alignment = Alignment.center,
+    this.fullWidth = false,
+  });
   final Map<String, dynamic> pill;
   final double size;
   final double? width;
+  final Alignment alignment;
+  final bool fullWidth;
   @override
   Widget build(BuildContext context) {
     final url = (pill['ITEM_IMAGE'] ?? '').toString().trim();
-    final placeholder = Icon(
-      Icons.medication_outlined,
-      size: math.min(size * .48, 40),
-      color: muted,
+    final placeholder = SizedBox(
+      height: size,
+      child: Align(
+        alignment: alignment,
+        child: Icon(
+          Icons.medication_outlined,
+          size: math.min(size * .48, 40),
+          color: muted,
+        ),
+      ),
     );
     return SizedBox(
-      width: width ?? size * 1.5,
-      height: size,
+      width: fullWidth ? double.infinity : width ?? size * 1.5,
+      height: fullWidth ? null : size,
       child: ExcludeSemantics(
         child: url.isEmpty
             ? placeholder
             : Image.network(
                 url,
-                fit: BoxFit.contain,
+                fit: fullWidth ? BoxFit.fitWidth : BoxFit.contain,
+                alignment: alignment,
                 filterQuality: FilterQuality.medium,
                 frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
                     wasSynchronouslyLoaded || frame != null
@@ -126,36 +146,77 @@ class PillAvatar extends StatelessWidget {
   }
 }
 
-class BottomAction extends StatelessWidget {
+/// Image on top, then name, strength and manufacturer, all left-aligned.
+class PillHeader extends StatelessWidget {
+  const PillHeader(
+    this.pill, {
+    super.key,
+    this.imageSize = 96,
+    this.titleSize = 24,
+    this.manufacturerFallback,
+    this.fullWidthImage = false,
+  });
+  final Map<String, dynamic> pill;
+  final double imageSize, titleSize;
+  final String? manufacturerFallback;
+  final bool fullWidthImage;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = '${pill['ITEM_IMAGE'] ?? ''}'.trim().isNotEmpty;
+    final strength = '${pill['strength'] ?? ''}'.trim();
+    final maker = '${pill['ENTP_NAME'] ?? ''}'.trim();
+    final makerText = maker.isEmpty ? manufacturerFallback : maker;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (hasImage)
+          PillAvatar(
+            pill,
+            size: imageSize,
+            alignment: Alignment.centerLeft,
+            fullWidth: fullWidthImage,
+          )
+        else
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: wash,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(Icons.medication_outlined, color: muted),
+          ),
+        const SizedBox(height: 16),
+        KoreanText(
+          Medication.name(pill),
+          style: TextStyle(
+            fontSize: titleSize,
+            fontWeight: FontWeight.w700,
+            height: 1.35,
+          ),
+        ),
+        if (strength.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(strength, style: const TextStyle(color: muted)),
+        ],
+        if (makerText != null) ...[
+          const SizedBox(height: 4),
+          Text(makerText, style: const TextStyle(color: muted)),
+        ],
+      ],
+    );
+  }
+}
+
+/// The standard pinned bottom button. See [BottomActionBar] for variants.
+class BottomAction extends BottomActionBar {
   const BottomAction({
     super.key,
-    required this.label,
-    required this.onPressed,
-    this.busy = false,
+    required super.label,
+    required super.onPressed,
+    super.busy,
   });
-  final String label;
-  final VoidCallback? onPressed;
-  final bool busy;
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    maintainBottomViewPadding: true,
-    top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-      child: FilledButton(
-        onPressed: busy ? null : onPressed,
-        child: busy
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Text(label),
-      ),
-    ),
-  );
 }
 
 String scheduleSummary(

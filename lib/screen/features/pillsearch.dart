@@ -133,17 +133,9 @@ class _PillsearchState extends State<Pillsearch> {
             )
           else if (_error != null)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Column(
-                  children: [
-                    Text(_error!, textAlign: TextAlign.center),
-                    TextButton(
-                      onPressed: () => _searchPills(_search.text),
-                      child: const Text('다시 검색'),
-                    ),
-                  ],
-                ),
+              child: ErrorNotice(
+                message: _error!,
+                onRetry: () => _searchPills(_search.text),
               ),
             )
           else if (_results.isEmpty)
@@ -165,15 +157,11 @@ class _PillsearchState extends State<Pillsearch> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    ListRow(
                       leading: PillAvatar(pill),
-                      title: Text(
-                        Medication.name(pill),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text('${pill['ENTP_NAME'] ?? ''}'),
-                      trailing: const Icon(Icons.chevron_right),
+                      title: Medication.name(pill),
+                      subtitle: '${pill['ENTP_NAME'] ?? ''}',
+                      divider: false,
                       onTap: () => _open(MedicationForm(pill: pill)),
                     ),
                     Align(
@@ -201,21 +189,15 @@ class _PillsearchState extends State<Pillsearch> {
         ],
       ),
     ),
-    bottomNavigationBar: SafeArea(
-      maintainBottomViewPadding: true,
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-        child: OutlinedButton.icon(
-          onPressed: () => _open(
-            MedicationForm(
-              pill: _search.text.trim().isEmpty
-                  ? null
-                  : {'ITEM_NAME': _search.text.trim()},
-            ),
-          ),
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('검색 없이 직접 입력'),
+    bottomNavigationBar: BottomActionBar(
+      label: '검색 없이 직접 입력',
+      outlined: true,
+      icon: Icons.edit_outlined,
+      onPressed: () => _open(
+        MedicationForm(
+          pill: _search.text.trim().isEmpty
+              ? null
+              : {'ITEM_NAME': _search.text.trim()},
         ),
       ),
     ),

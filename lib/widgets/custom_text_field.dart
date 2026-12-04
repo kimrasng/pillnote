@@ -71,7 +71,7 @@ class CustomTextField extends StatelessWidget {
               borderSide: BorderSide(color: controlBorder),
             ),
             focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: Color(0xFF2563EB), width: 1.5),
+              borderSide: BorderSide(color: blue, width: 1.5),
             ),
           ),
         ),
