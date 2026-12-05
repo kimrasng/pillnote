@@ -21,6 +21,7 @@ class AppServices {
     required SessionStore sessions,
     DateTime Function()? now,
     DoseReminderGateway? reminderGateway,
+    DoseLiveActivityReconciler? reconcileLiveActivities,
     StartupPermissionGateway? permissionGateway,
   }) : _store = store,
        _sessions = sessions,
@@ -28,6 +29,7 @@ class AppServices {
     reminders = DoseReminderService(
       store: store,
       gateway: reminderGateway ?? const UnsupportedDoseReminderGateway(),
+      reconcileLiveActivities: reconcileLiveActivities,
       now: now,
     );
     permissions = StartupPermissionService(
@@ -76,6 +78,10 @@ class AppServices {
       api: ApiClient.instance,
       sessions: SessionStore.instance,
       reminderGateway: reminders,
+      reconcileLiveActivities:
+          reminders is NativeDoseReminderGateway && reminders.isIOS
+          ? reminders.reconcileLiveActivities
+          : null,
       permissionGateway: NativeStartupPermissionGateway(reminders),
       now: now,
     );

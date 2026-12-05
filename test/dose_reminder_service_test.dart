@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/data/local_medication_store.dart';
+import 'package:pillnote/domain/dose_reminder_plan.dart';
 import 'package:pillnote/screen/pages/submenu/dose_reminders.dart';
 import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/services/dose_reminder_service.dart';
@@ -262,6 +263,79 @@ void main() {
       await app.clearLocalData();
       expect(gateway.items, isEmpty);
       expect(app.reminders.isEnabled, isTrue);
+    },
+  );
+
+  test(
+    'live activities keep an overdue slot across midnight until every dose is recorded',
+    () async {
+      var clock = DateTime.utc(2026, 10, 8, 14, 30);
+      final dueAt = DateTime.utc(2026, 10, 8, 14, 55);
+      late List<DoseReminder> liveDoses;
+      final sessions = SessionStore.inMemory();
+      final app = AppServices(
+        store: store,
+        sessions: sessions,
+        now: () => clock,
+        reminderGateway: gateway,
+        reconcileLiveActivities: (doses) async => liveDoses = doses,
+        api: ApiClient(baseUrl: 'https://example.test', sessionStore: sessions),
+      );
+      addTearDown(app.dispose);
+      await store.savePills([
+        {'id': 'p1'},
+        {'id': 'p2'},
+      ]);
+      await store.saveGroups([
+        {
+          'id': 'g1',
+          'pillIds': ['p1', 'p2'],
+          'times': ['23:55'],
+        },
+      ]);
+      DoseReminder? liveSlot() => liveDoses
+          .where((dose) => dose.at.isAtSameMomentAs(dueAt))
+          .firstOrNull;
+
+      await app.reminders.refresh();
+      expect(liveSlot()?.doseCount, 2);
+      clock = DateTime.utc(2026, 10, 8, 15, 3); // 00:03 in Seoul
+      await app.reminders.refresh();
+      expect(app.reminders.nextScheduledAt?.day, 9);
+      expect(liveSlot()?.doseCount, 2);
+
+      await app.intakes.recordIntake('p1', '23:55', date: '2026-10-08');
+      expect(liveSlot()?.doseCount, 1);
+      await app.intakes.recordIntake('p2', '23:55', date: '2026-10-08');
+      expect(liveSlot(), isNull);
+
+      await app.reminders.setEnabled(false);
+      expect(liveDoses, isEmpty);
+    },
+  );
+
+  test(
+    'iOS live activities can run without local notification permission',
+    () async {
+      await store.setDoseRemindersEnabled(false);
+      gateway.granted = false;
+      late List<DoseReminder> liveDoses;
+      final reminders = DoseReminderService(
+        store: store,
+        gateway: gateway,
+        now: () => now,
+        reconcileLiveActivities: (doses) async => liveDoses = doses,
+      );
+      addTearDown(reminders.dispose);
+
+      await reminders.setEnabled(true);
+      expect(reminders.isEnabled, isTrue);
+      expect(reminders.permissionGranted, isFalse);
+      expect(liveDoses, isNotEmpty);
+      expect(gateway.items, isEmpty);
+
+      await reminders.setEnabled(false);
+      expect(liveDoses, isEmpty);
     },
   );
 

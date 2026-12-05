@@ -53,6 +53,15 @@ class _DoseRemindersState extends State<DoseReminders> {
                   ? null
                   : (value) => reminders.setEnabled(value),
             ),
+            if (reminders.hasLiveActivities) ...[
+              const SizedBox(height: 12),
+              const KoreanText(
+                'iOS 26 이상 iPhone에서 실시간 현황을 허용하면 복용 15분 전부터 '
+                '잠금 화면과 지원 기기의 다이내믹 아일랜드에 안내가 표시돼요. '
+                '복용을 기록하면 안내가 사라져요. 앱을 열 때 이후 일정을 이어서 예약해요.',
+                style: TextStyle(color: muted, height: 1.6),
+              ),
+            ],
             const SizedBox(height: 20),
             SoftPanel(
               child: Column(

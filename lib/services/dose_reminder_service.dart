@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:pillnote/data/medication_store.dart';
@@ -30,15 +31,28 @@ abstract interface class DoseReminderGateway {
   Future<bool> openSettings();
 }
 
+typedef DoseLiveActivityReconciler =
+    Future<void> Function(List<DoseReminder> doses);
+
 class NativeDoseReminderGateway implements DoseReminderGateway {
+  static const _liveActivities = MethodChannel(
+    'kr.kimrasng.pillnote/dose_live_activities',
+  );
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
   @override
   bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
   @override
   bool get isAndroid => !kIsWeb && Platform.isAndroid;
+  bool get isIOS => !kIsWeb && Platform.isIOS;
   @override
   int get pendingLimit => isAndroid ? 400 : 60;
+
+  Future<void> reconcileLiveActivities(List<DoseReminder> doses) =>
+      _liveActivities.invokeMethod<void>('reconcile', [
+        for (final dose in doses)
+          {'at': dose.at.millisecondsSinceEpoch, 'count': dose.doseCount},
+      ]);
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
@@ -179,11 +193,13 @@ class DoseReminderService extends ChangeNotifier {
   DoseReminderService({
     required this._store,
     required this._gateway,
+    this._reconcileLiveActivities,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   final MedicationStore _store;
   final DoseReminderGateway _gateway;
+  final DoseLiveActivityReconciler? _reconcileLiveActivities;
   final DateTime Function() _now;
   Future<void> _operations = Future.value();
   bool _disposed = false;
@@ -197,6 +213,7 @@ class DoseReminderService extends ChangeNotifier {
   String? lastError;
   bool get isSupported => _gateway.isSupported;
   bool get isAndroid => _gateway.isAndroid;
+  bool get hasLiveActivities => _reconcileLiveActivities != null;
   bool get isEnabled => _store.doseRemindersEnabled;
   int get pendingLimit => _gateway.pendingLimit;
   DateTime? nextScheduledForPill(String id) => _nextByPill[id];
@@ -217,8 +234,10 @@ class DoseReminderService extends ChangeNotifier {
     await _gateway.initialize();
     if (enabled && !await _gateway.permission(request: true)) {
       permissionGranted = false;
-      lastError = '알림 권한이 꺼져 있어요. 기기 설정에서 PillNote 알림을 허용해주세요.';
-      return;
+      if (!hasLiveActivities) {
+        lastError = '알림 권한이 꺼져 있어요. 기기 설정에서 PillNote 알림을 허용해주세요.';
+        return;
+      }
     }
     await _store.setDoseRemindersEnabled(enabled);
     if (enabled && isAndroid) {
@@ -246,19 +265,33 @@ class DoseReminderService extends ChangeNotifier {
     await _gateway.initialize();
     permissionGranted = await _gateway.permission();
     exactPermissionGranted = await _gateway.exactPermission();
-    final pending = (await _gateway.pending())
-        .where((item) => item.isDoseReminder)
-        .toList();
-    final plan = isEnabled && permissionGranted == true
+    final canScheduleNotifications = permissionGranted == true;
+    final now = _now();
+    final doses = isEnabled && (canScheduleNotifications || hasLiveActivities)
         ? DoseReminderPlan.build(
-            now: _now(),
+            now: now,
             location: await _gateway.location(),
             pills: _store.readPills(),
             groups: _store.readGroups(),
             history: _store.readHistory(),
             limit: pendingLimit,
+            lookback: hasLiveActivities
+                ? const Duration(hours: 8)
+                : Duration.zero,
           )
         : <DoseReminder>[];
+    if (_disposed) return;
+    try {
+      await _reconcileLiveActivities?.call(doses);
+    } catch (error) {
+      debugPrint('복용 실시간 현황 갱신 실패: $error');
+    }
+    final plan = canScheduleNotifications
+        ? doses.where((dose) => dose.at.isAfter(now)).toList()
+        : <DoseReminder>[];
+    final pending = (await _gateway.pending())
+        .where((item) => item.isDoseReminder)
+        .toList();
     final desired = {for (final reminder in plan) reminder.id: reminder};
     final existing = {for (final item in pending) item.id: item.payload};
     // Remove obsolete reservations first, preserving FCM and unrelated alerts.

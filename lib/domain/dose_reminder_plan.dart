@@ -2,10 +2,12 @@ import 'package:pillnote/domain/dose_schedule.dart';
 import 'package:pillnote/models/medication.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-/// Upcoming untaken doses, grouped by actual notification instant.
+/// Untaken doses grouped by their actual scheduled instant.
 class DoseReminderPlan {
   DoseReminderPlan._();
 
+  /// [limit] caps future reservations. [lookback] also returns recent slots
+  /// that may still have a Live Activity on screen.
   static List<DoseReminder> build({
     required DateTime now,
     required tz.Location location,
@@ -14,16 +16,23 @@ class DoseReminderPlan {
     required Map<String, dynamic> history,
     required int limit,
     int horizonDays = 366,
+    Duration lookback = Duration.zero,
   }) {
     final today = tz.TZDateTime.from(now, location);
-    final reminders = <DoseReminder>[];
-    for (var offset = 0; offset < horizonDays; offset++) {
-      final day = tz.TZDateTime(
-        location,
-        today.year,
-        today.month,
-        today.day + offset,
-      );
+    final cutoff = tz.TZDateTime.from(now.subtract(lookback), location);
+    final end = tz.TZDateTime(
+      location,
+      today.year,
+      today.month,
+      today.day + horizonDays,
+    );
+    final recent = <DoseReminder>[];
+    final upcoming = <DoseReminder>[];
+    for (
+      var day = tz.TZDateTime(location, cutoff.year, cutoff.month, cutoff.day);
+      day.isBefore(end);
+      day = tz.TZDateTime(location, day.year, day.month, day.day + 1)
+    ) {
       final date = Medication.dateKey(day);
       final taken = <String>{
         for (final entry
@@ -48,7 +57,7 @@ class DoseReminderPlan {
           parts[0],
           parts[1],
         );
-        if (!at.isAfter(now)) continue;
+        if (!at.isAfter(cutoff)) continue;
         final existing = byInstant[at.millisecondsSinceEpoch];
         byInstant[at.millisecondsSinceEpoch] = DoseReminder(
           at: at,
@@ -58,10 +67,12 @@ class DoseReminderPlan {
       }
       final daily = byInstant.values.toList()
         ..sort((a, b) => a.at.compareTo(b.at));
-      reminders.addAll(daily);
-      if (reminders.length >= limit) break;
+      for (final dose in daily) {
+        (dose.at.isAfter(now) ? upcoming : recent).add(dose);
+      }
+      if (upcoming.length >= limit) break;
     }
-    return reminders.take(limit).toList();
+    return [...recent, ...upcoming.take(limit)];
   }
 }
 

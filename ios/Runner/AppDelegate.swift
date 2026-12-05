@@ -14,6 +14,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PillNoteDoseLiveActivities") {
+      DoseLiveActivityChannel.register(with: registrar.messenger())
+    }
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PillNoteDeviceMetadata") else { return }
     let channel = FlutterMethodChannel(name: "kr.kimrasng.pillnote/device_metadata", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { call, result in
