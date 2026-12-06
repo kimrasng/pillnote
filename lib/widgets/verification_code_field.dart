@@ -15,6 +15,7 @@ class VerificationCodeField extends StatefulWidget {
     this.onSubmitted,
     this.arrivalSequence = 0,
     this.arrivalDelay = const Duration(milliseconds: 180),
+    this.repeatArrival = false,
   });
 
   final TextEditingController controller;
@@ -23,6 +24,7 @@ class VerificationCodeField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final int arrivalSequence;
   final Duration arrivalDelay;
+  final bool repeatArrival;
 
   @override
   State<VerificationCodeField> createState() => _VerificationCodeFieldState();
@@ -30,15 +32,17 @@ class VerificationCodeField extends StatefulWidget {
 
 class _VerificationCodeFieldState extends State<VerificationCodeField>
     with SingleTickerProviderStateMixin {
+  static const _cellStaggerMs = 320;
+  static const _cellPulseMs = 1200;
+  static const _sweepMs = 5 * _cellStaggerMs + _cellPulseMs;
+
   final _focusNode = FocusNode();
   late final _arrival = AnimationController(
     vsync: this,
-    value: 1,
-    duration: const Duration(milliseconds: 4000),
+    duration: const Duration(milliseconds: _sweepMs),
   );
   Timer? _arrivalTimer;
-  bool _arrivalInitialized = false;
-  bool _reduceMotion = false;
+  bool? _reduceMotion;
   int _tappedCell = 0;
 
   @override
@@ -51,13 +55,10 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (_reduceMotion) {
-      _cancelArrival();
-    } else if (!_arrivalInitialized) {
-      _playArrival();
-    }
-    _arrivalInitialized = true;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion == reduceMotion) return;
+    _reduceMotion = reduceMotion;
+    _playArrival();
   }
 
   @override
@@ -67,7 +68,8 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
       oldWidget.controller.removeListener(_refresh);
       widget.controller.addListener(_refresh);
     }
-    if (oldWidget.arrivalSequence != widget.arrivalSequence) {
+    if (oldWidget.arrivalSequence != widget.arrivalSequence ||
+        oldWidget.repeatArrival != widget.repeatArrival) {
       _playArrival();
     }
   }
@@ -85,28 +87,30 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
   void _cancelArrival() {
     _arrivalTimer?.cancel();
     _arrivalTimer = null;
-    _arrival.stop();
-    _arrival.value = 1;
+    _arrival.reset();
   }
 
   void _playArrival() {
     _cancelArrival();
-    if (_reduceMotion) return;
+    if (_reduceMotion == true) return;
     _arrivalTimer = Timer(widget.arrivalDelay, () {
       _arrivalTimer = null;
       if (!mounted) return;
       // A pending verification disables input without interrupting the wave.
-      _arrival.forward(from: 0);
+      if (widget.repeatArrival) {
+        _arrival.repeat();
+      } else {
+        _arrival.forward();
+      }
       if (widget.autofocus && widget.enabled) _focusNode.requestFocus();
     });
   }
 
   double _waveStrength(int index) {
     if (!_arrival.isAnimating) return 0;
-    // Each cell has exactly one smooth rise and fall during arrival.
-    final elapsed = _arrival.value * 4000 - index * 320;
-    if (elapsed <= 0 || elapsed >= 1200) return 0;
-    return (1 - math.cos(2 * math.pi * elapsed / 1200)) / 2;
+    final elapsed = _arrival.value * _sweepMs - index * _cellStaggerMs;
+    if (elapsed <= 0 || elapsed >= _cellPulseMs) return 0;
+    return (1 - math.cos(2 * math.pi * elapsed / _cellPulseMs)) / 2;
   }
 
   void _refresh() {

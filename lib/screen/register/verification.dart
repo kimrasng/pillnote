@@ -204,6 +204,7 @@ class _VerificationState extends State<Verification>
             child: VerificationCodeField(
               controller: codeController,
               enabled: !_isLoading && !_isReturning && !_isResending,
+              repeatArrival: !_isDeletingAccount,
               arrivalSequence: _arrivalSequence,
               arrivalDelay:
                   _arrivalSequence == 0 &&

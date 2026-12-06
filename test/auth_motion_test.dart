@@ -233,6 +233,27 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the verification wave keeps sweeping from left to right', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Verification(email: 'hello@example.com')),
+    );
+    await tester.pump(const Duration(milliseconds: 180));
+    for (var sweep = 0; sweep < 3; sweep++) {
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(cellColor(tester, 0), isNot(wash));
+      expect(cellColor(tester, 5), wash);
+      await tester.pump(const Duration(milliseconds: 1700));
+      expect(cellColor(tester, 0), wash);
+      expect(cellColor(tester, 5), isNot(wash));
+      await tester.pump(const Duration(milliseconds: 550));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets(
     'the arrival wave runs even while a quick submission is pending',
     (tester) async {
@@ -260,7 +281,8 @@ void main() {
       response.complete(
         http.Response('{"error":{"message":"Invalid code"}}', 400),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(tester.widget<TextField>(input).enabled, isTrue);
       expect(cellColor(tester, 5), wash);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -317,6 +339,7 @@ void main() {
               body: VerificationCodeField(
                 controller: controller,
                 autofocus: false,
+                repeatArrival: true,
               ),
             ),
           ),

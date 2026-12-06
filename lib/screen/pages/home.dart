@@ -137,7 +137,7 @@ class _HomeState extends State<Home> {
     );
     if (index == _dialIndex) return;
     _dialIndex = index;
-    HapticFeedback.mediumImpact();
+    HapticFeedback.heavyImpact();
     setState(
       () => _date = DateTime(
         _calendarStart.year,
