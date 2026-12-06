@@ -96,7 +96,6 @@ class _PillsearchState extends State<Pillsearch> {
     body: PageScrollView(
       title: '약 추가',
       compactHeading: true,
-      subtitle: '1단계 · 복용할 약을 검색하거나 직접 입력해 주세요.',
       showBackButton: true,
       sliver: SliverMainAxisGroup(
         slivers: [

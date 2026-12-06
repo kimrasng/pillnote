@@ -111,7 +111,6 @@ class _PillinfoState extends State<Pillinfo> {
       pill?['consumerInfo'] as Map? ?? {},
     );
     final hasIdentification = [
-      'ITEM_IMAGE',
       'CLASS_NAME',
       'DRUG_SHAPE',
       'COLOR_CLASS1',
@@ -140,7 +139,11 @@ class _PillinfoState extends State<Pillinfo> {
               compactHeading: true,
               showBackButton: true,
               children: [
-                PillHeader(pill, manufacturerFallback: '직접 등록한 약'),
+                PillHeader(
+                  pill,
+                  manufacturerFallback: '직접 등록한 약',
+                  fullWidthImage: true,
+                ),
                 const SizedBox(height: 24),
                 if (_guidanceLoading)
                   const Row(
@@ -171,34 +174,12 @@ class _PillinfoState extends State<Pillinfo> {
                 if (hasIdentification) ...[
                   const SizedBox(height: 12),
                   const Divider(),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    shape: const Border(),
-                    collapsedShape: const Border(),
-                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                    childrenPadding: const EdgeInsets.only(bottom: 16),
-                    title: const Text(
-                      '모양 · 색상 등 식별 정보',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    children: [
-                      if ('${pill['ITEM_IMAGE'] ?? ''}'.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: PillAvatar(
-                            pill,
-                            size: 160,
-                            width: double.infinity,
-                            alignment: Alignment.centerLeft,
-                          ),
-                        ),
-                      _detail('분류', pill['CLASS_NAME']),
-                      _detail('모양', pill['DRUG_SHAPE']),
-                      _detail('색상', pill['COLOR_CLASS1']),
-                      _detail('앞면 표시', pill['PRINT_FRONT']),
-                      _detail('뒷면 표시', pill['PRINT_BACK']),
-                    ],
-                  ),
+                  const SectionLabel('모양 · 색상 등 식별 정보'),
+                  _detail('분류', pill['CLASS_NAME']),
+                  _detail('모양', pill['DRUG_SHAPE']),
+                  _detail('색상', pill['COLOR_CLASS1']),
+                  _detail('앞면 표시', pill['PRINT_FRONT']),
+                  _detail('뒷면 표시', pill['PRINT_BACK']),
                 ],
               ],
             ),
