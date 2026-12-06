@@ -2,7 +2,59 @@ import 'package:flutter/material.dart';
 
 import 'adaptive.dart';
 import 'app_colors.dart';
+import 'app_sizes.dart';
 import 'korean_text.dart';
+
+/// A soft, full-width surface that groups related content.
+class SoftPanel extends StatelessWidget {
+  const SoftPanel({super.key, required this.child, this.color = wash});
+  final Widget child;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Material(
+      color: color,
+      borderRadius: BorderRadius.circular(radiusLarge),
+      child: Padding(padding: const EdgeInsets.all(20), child: child),
+    ),
+  );
+}
+
+/// A problem that stays next to the control it concerns until it is fixed.
+///
+/// Unlike a message bar it does not disappear, and it is announced when shown.
+class InlineError extends StatelessWidget {
+  const InlineError(this.message, {super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.error_outline, size: 18, color: danger),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: KoreanText(
+              message,
+              style: const TextStyle(
+                color: danger,
+                fontSize: textSecondary,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 /// A failed load, shown the same way everywhere with one retry action.
 ///
@@ -44,22 +96,8 @@ class ErrorNotice extends StatelessWidget {
         child: Padding(padding: const EdgeInsets.all(24), child: body),
       );
     }
-    return _Panel(child: body);
+    return SoftPanel(child: body);
   }
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.child});
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: Material(
-      color: wash,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(padding: const EdgeInsets.all(20), child: child),
-    ),
-  );
 }
 
 /// A line of text for lists that are simply empty. Larger gaps use EmptyState.
@@ -67,7 +105,7 @@ class EmptyNotice extends StatelessWidget {
   const EmptyNotice(this.message, {super.key});
   final String message;
   @override
-  Widget build(BuildContext context) => _Panel(
+  Widget build(BuildContext context) => SoftPanel(
     child: KoreanText(message, style: const TextStyle(color: muted)),
   );
 }

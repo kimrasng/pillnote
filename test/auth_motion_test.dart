@@ -255,7 +255,7 @@ void main() {
   });
 
   testWidgets(
-    'the arrival wave runs even while a quick submission is pending',
+    'the arrival wave pauses while verification is pending and resumes on failure',
     (tester) async {
       final response = Completer<http.Response>();
       final api = ApiClient(client: MockClient((_) => response.future));
@@ -271,19 +271,21 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 180));
       await tester.pump(const Duration(milliseconds: 550));
-      expect(cellColor(tester, 0), isNot(wash));
+      expect(cellColor(tester, 0), wash);
       expect(cellColor(tester, 5), wash);
 
       await tester.pump(const Duration(milliseconds: 1700));
       expect(cellColor(tester, 0), wash);
-      expect(cellColor(tester, 5), isNot(wash));
+      expect(cellColor(tester, 5), wash);
 
       response.complete(
         http.Response('{"error":{"message":"Invalid code"}}', 400),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
       await tester.pump(const Duration(milliseconds: 600));
       expect(tester.widget<TextField>(input).enabled, isTrue);
+      expect(cellColor(tester, 0), isNot(wash));
       expect(cellColor(tester, 5), wash);
       await tester.pumpWidget(const SizedBox.shrink());
     },

@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
     debugPrint('PILLNOTE_IOS_PUSH_FOREGROUND_READY');
     final deadline = DateTime.now().add(const Duration(seconds: 60));
-    final message = find.text('확인이 필요한 복약 알림이 도착했습니다.');
+    final message = find.text('확인이 필요한 복약 알림이 도착했어요.');
     while (message.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
       await tester.pump(const Duration(milliseconds: 100));
     }

@@ -14,7 +14,7 @@ void main() {
 
     final text = PushNotificationService.foregroundMessageText(message);
 
-    expect(text, '확인이 필요한 복약 알림이 도착했습니다.');
+    expect(text, '확인이 필요한 복약 알림이 도착했어요.');
     expect(text, isNot(contains('홍길동')));
     expect(text, isNot(contains('혈압약')));
     expect(text, isNot(contains('08:00')));
@@ -25,7 +25,7 @@ void main() {
 
     expect(
       PushNotificationService.foregroundMessageText(message),
-      '새로운 알림이 도착했습니다.',
+      '새로운 알림이 도착했어요.',
     );
   });
 }

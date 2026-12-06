@@ -8,6 +8,7 @@ import 'common/korean_text.dart';
 
 export 'common/adaptive.dart';
 export 'common/app_colors.dart';
+export 'common/app_sizes.dart';
 export 'common/app_snack_bar.dart';
 export 'common/components.dart';
 export 'common/content_reveal.dart';
@@ -35,21 +36,6 @@ class SectionLabel extends StatelessWidget {
         ),
         ?trailing,
       ],
-    ),
-  );
-}
-
-class SoftPanel extends StatelessWidget {
-  const SoftPanel({super.key, required this.child, this.color = wash});
-  final Widget child;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: Material(
-      color: color,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(padding: const EdgeInsets.all(20), child: child),
     ),
   );
 }

@@ -222,8 +222,8 @@ class DoseReminderService extends ChangeNotifier {
     if (!isSupported) return '복용 시간 알림은 iPhone과 Android에서 사용할 수 있어요.';
     if (lastError != null) return lastError!;
     if (!isEnabled) return '알림을 켜면 앱을 열지 않아도 복용 시간을 알려드려요.';
-    if (permissionGranted == false) return '기기 설정에서 PillNote 알림을 허용해주세요.';
-    if (pendingCount == 0) return '예정된 알림이 없어요. 약이나 묶음에 복용 시간을 저장해주세요.';
+    if (permissionGranted == false) return '기기 설정에서 PillNote 알림을 허용해 주세요.';
+    if (pendingCount == 0) return '예정된 알림이 없어요. 약이나 묶음에 복용 시간을 저장해 주세요.';
     return '복용 시간 알림 $pendingCount건이 예약되어 있어요.';
   }
 
@@ -235,7 +235,7 @@ class DoseReminderService extends ChangeNotifier {
     if (enabled && !await _gateway.permission(request: true)) {
       permissionGranted = false;
       if (!hasLiveActivities) {
-        lastError = '알림 권한이 꺼져 있어요. 기기 설정에서 PillNote 알림을 허용해주세요.';
+        lastError = '알림 권한이 꺼져 있어요. 기기 설정에서 PillNote 알림을 허용해 주세요.';
         return;
       }
     }
@@ -332,7 +332,7 @@ class DoseReminderService extends ChangeNotifier {
     }
     lastError = reserved.length == plan.length
         ? null
-        : '일부 복용 알림을 예약하지 못했어요. 다시 시도해주세요.';
+        : '일부 복용 알림을 예약하지 못했어요. 다시 시도해 주세요.';
   }
 
   Future<void> _enqueue(Future<void> Function() operation) {
@@ -344,7 +344,7 @@ class DoseReminderService extends ChangeNotifier {
       try {
         await operation();
       } catch (error, stackTrace) {
-        lastError = '복용 알림 예약을 완료하지 못했어요. 알림 상태를 다시 확인해주세요.';
+        lastError = '복용 알림 예약을 완료하지 못했어요. 알림 상태를 다시 확인해 주세요.';
         debugPrint('복용 시간 알림 예약 실패: $error');
         if (kDebugMode) debugPrintStack(stackTrace: stackTrace);
       } finally {

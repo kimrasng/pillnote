@@ -295,7 +295,7 @@ class SnapshotSyncService extends ChangeNotifier {
       throw const ApiException(
         statusCode: 0,
         code: 'SYNC_CANCELLED',
-        message: '로그인 상태 또는 로컬 데이터가 변경되어 동기화를 중단했습니다.',
+        message: '로그인 상태나 기기 데이터가 바뀌어서 동기화를 멈췄어요.',
       );
     }
   }

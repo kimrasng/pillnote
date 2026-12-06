@@ -24,7 +24,7 @@ class _PillinfoState extends State<Pillinfo> {
   Map<String, dynamic>? _pill;
   String? _error;
   String? _guidanceError;
-  bool _loading = true;
+  bool _loading = true, _guidanceLoading = false;
   @override
   void initState() {
     super.initState();
@@ -50,6 +50,10 @@ class _PillinfoState extends State<Pillinfo> {
         setState(() {
           _pill = pill;
           _loading = false;
+          _guidanceLoading =
+              '${pill['ITEM_SEQ'] ?? ''}'.isNotEmpty &&
+              !(pill['consumerInfo'] is Map &&
+                  (pill['consumerInfo'] as Map).isNotEmpty);
         });
         if ('${pill['ITEM_SEQ'] ?? ''}'.isEmpty ||
             (pill['consumerInfo'] is Map &&
@@ -80,10 +84,15 @@ class _PillinfoState extends State<Pillinfo> {
               : '약 정보를 불러오지 못했어요.',
         );
       } else if (mounted) {
-        setState(() => _guidanceError = '복용 안내를 불러오지 못했어요. 다시 시도해주세요.');
+        setState(() => _guidanceError = '복용 안내를 불러오지 못했어요. 다시 시도해 주세요.');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _guidanceLoading = false;
+        });
+      }
     }
   }
 
@@ -101,13 +110,25 @@ class _PillinfoState extends State<Pillinfo> {
     final consumer = Map<String, dynamic>.from(
       pill?['consumerInfo'] as Map? ?? {},
     );
+    final hasIdentification = [
+      'ITEM_IMAGE',
+      'CLASS_NAME',
+      'DRUG_SHAPE',
+      'COLOR_CLASS1',
+      'PRINT_FRONT',
+      'PRINT_BACK',
+    ].any((key) => '${pill?[key] ?? ''}'.trim().isNotEmpty);
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: _loading || pill == null || _error != null
           ? AppBar(title: const Text('약 정보'))
           : null,
       body: _loading
-          ? const Center(child: CircularProgressIndicator.adaptive())
+          ? const Center(
+              child: CircularProgressIndicator.adaptive(
+                semanticsLabel: '약 정보를 불러오는 중',
+              ),
+            )
           : pill == null || _error != null
           ? ErrorNotice(
               inline: false,
@@ -121,11 +142,19 @@ class _PillinfoState extends State<Pillinfo> {
               children: [
                 PillHeader(pill, manufacturerFallback: '직접 등록한 약'),
                 const SizedBox(height: 24),
-                if (consumer.isEmpty)
+                if (_guidanceLoading)
+                  const Row(
+                    children: [
+                      AdaptiveSpinner(size: 18),
+                      SizedBox(width: 8),
+                      Text('복용 안내를 불러오고 있어요'),
+                    ],
+                  )
+                else if (consumer.isEmpty)
                   ErrorNotice(
                     message:
                         _guidanceError ??
-                        '제공된 복용 안내가 없어요. 약 포장이나 처방전의 안내를 확인하세요.',
+                        '제공된 복용 안내가 없어요. 약 포장이나 처방전의 안내를 확인해 주세요.',
                     retryLabel: '다시 시도',
                     onRetry: _guidanceError == null ? null : _load,
                   )
@@ -139,36 +168,38 @@ class _PillinfoState extends State<Pillinfo> {
                   _section('부작용', consumer['sideEffects']),
                   _section('보관 방법', consumer['storage']),
                 ],
-                const SizedBox(height: 12),
-                const Divider(),
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  shape: const Border(),
-                  collapsedShape: const Border(),
-                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                  childrenPadding: const EdgeInsets.only(bottom: 16),
-                  title: const Text(
-                    '모양 · 색상 등 식별 정보',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  children: [
-                    if ('${pill['ITEM_IMAGE'] ?? ''}'.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: PillAvatar(
-                          pill,
-                          size: 160,
-                          width: double.infinity,
-                          alignment: Alignment.centerLeft,
+                if (hasIdentification) ...[
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    childrenPadding: const EdgeInsets.only(bottom: 16),
+                    title: const Text(
+                      '모양 · 색상 등 식별 정보',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    children: [
+                      if ('${pill['ITEM_IMAGE'] ?? ''}'.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: PillAvatar(
+                            pill,
+                            size: 160,
+                            width: double.infinity,
+                            alignment: Alignment.centerLeft,
+                          ),
                         ),
-                      ),
-                    _detail('분류', pill['CLASS_NAME']),
-                    _detail('모양', pill['DRUG_SHAPE']),
-                    _detail('색상', pill['COLOR_CLASS1']),
-                    _detail('앞면 표시', pill['PRINT_FRONT']),
-                    _detail('뒷면 표시', pill['PRINT_BACK']),
-                  ],
-                ),
+                      _detail('분류', pill['CLASS_NAME']),
+                      _detail('모양', pill['DRUG_SHAPE']),
+                      _detail('색상', pill['COLOR_CLASS1']),
+                      _detail('앞면 표시', pill['PRINT_FRONT']),
+                      _detail('뒷면 표시', pill['PRINT_BACK']),
+                    ],
+                  ),
+                ],
               ],
             ),
       bottomNavigationBar:
@@ -197,17 +228,31 @@ class _PillinfoState extends State<Pillinfo> {
     );
   }
 
-  Widget _detail(String label, dynamic value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 90,
-          child: Text(label, style: const TextStyle(color: muted)),
-        ),
-        Expanded(child: Text('${value ?? '정보 없음'}')),
-      ],
-    ),
-  );
+  Widget _detail(String label, dynamic value) {
+    final text = value?.toString().trim() ?? '';
+    final stacked =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(15) > 20;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(color: muted)),
+                Text(text.isEmpty ? '정보 없음' : text),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 90,
+                  child: Text(label, style: const TextStyle(color: muted)),
+                ),
+                Expanded(child: Text(text.isEmpty ? '정보 없음' : text)),
+              ],
+            ),
+    );
+  }
 }

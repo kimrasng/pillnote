@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
+import 'package:pillnote/screen/features/pillsearch.dart';
 import 'package:pillnote/screen/management/pill_group_edit.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 
@@ -34,7 +35,7 @@ class _PillGroupsState extends State<PillGroups> {
           if (groups.isEmpty)
             const EmptyState(
               title: '아직 약 묶음이 없어요',
-              description: '먼저 약을 등록하고, 함께 복용하는 약을 선택하세요.',
+              description: '약 묶음을 만들려면 먼저 약을 추가해 주세요.',
               icon: Icons.layers_outlined,
             ),
           ...groups.map((group) {
@@ -43,15 +44,23 @@ class _PillGroupsState extends State<PillGroups> {
             return ListRow(
               title: '${group['name']}',
               subtitle:
-                  '${members.map(Medication.name).join(' · ')}\n${Medication.times(group['times']).join(' · ')}${Medication.isEnded(group) ? ' · 복용 종료' : ''}',
+                  '약 ${ids.length}개 · ${Medication.times(group['times']).join(' · ')}${Medication.isEnded(group) ? ' · 복용 종료' : ''}\n${members.take(2).map(Medication.name).join(' · ')}${members.length > 2 ? ' 외 ${members.length - 2}개' : ''}',
               onTap: () => _edit(group),
             );
           }),
         ],
       ),
       bottomNavigationBar: BottomAction(
-        label: '약 묶음 만들기',
-        onPressed: () => _edit(),
+        label: pills.isEmpty ? '약 추가' : '약 묶음 만들기',
+        onPressed: pills.isEmpty
+            ? () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const Pillsearch()),
+                );
+                if (mounted) setState(() {});
+              }
+            : () => _edit(),
       ),
     );
   }

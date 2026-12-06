@@ -48,7 +48,8 @@ void main() {
       );
       final action = tester.getRect(find.byType(FilledButton));
       final spaceAbove = introduction.top - 24 - 28;
-      final spaceBelow = action.top - 24 - introduction.bottom;
+      final actionArea = tester.getRect(find.text('로그인 없이도 바로 시작할 수 있어요.'));
+      final spaceBelow = actionArea.top - 24 - introduction.bottom;
       expect(spaceAbove, closeTo(spaceBelow, .01));
       expect(introduction.center.dx, closeTo(size.width / 2, .01));
       expect(action.bottom, closeTo(size.height - 34 - 24, .01));

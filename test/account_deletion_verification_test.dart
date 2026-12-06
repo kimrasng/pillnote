@@ -164,7 +164,7 @@ void main() {
       await tester.tap(confirm);
       await tester.pump();
       expect(requests, isEmpty);
-      expect(find.text('6자리 인증번호를 입력해주세요.'), findsOneWidget);
+      expect(find.text('6자리 인증번호를 입력해 주세요.'), findsOneWidget);
       ScaffoldMessenger.of(tester.element(field)).removeCurrentSnackBar();
       await tester.pumpAndSettle();
 

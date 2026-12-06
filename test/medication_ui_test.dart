@@ -126,7 +126,7 @@ void main() {
     await tester.tap(find.text('등록하기'));
     await tester.pumpAndSettle();
     expect(Controller.getPills(), isEmpty);
-    expect(find.text('0 이상의 수량을 입력하세요.'), findsOneWidget);
+    expect(find.text('0 이상의 수량을 입력해 주세요.'), findsOneWidget);
   });
   testWidgets('empty medication box supports large text', (tester) async {
     tester.view.physicalSize = const Size(402, 874);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:pillnote/app/app_services.dart';
+import 'package:pillnote/screen/pages/submenu/alarmtime.dart';
 import 'package:pillnote/services/dose_reminder_service.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 
@@ -83,12 +84,6 @@ class _DoseRemindersState extends State<DoseReminders> {
                       '예약된 마지막 알림 · ${_stamp(reminders.lastScheduledAt!)}',
                       style: const TextStyle(color: muted, height: 1.6),
                     ),
-                    const SizedBox(height: 8),
-                    const KoreanText(
-                      '앱을 열면 이후 일정을 자동으로 이어서 예약해요. '
-                      '예약된 마지막 날짜 전에 앱을 한 번 열어주세요.',
-                      style: TextStyle(color: muted, height: 1.6),
-                    ),
                   ],
                   if (reminders.isBusy) ...[
                     const SizedBox(height: 16),
@@ -102,7 +97,7 @@ class _DoseRemindersState extends State<DoseReminders> {
                 reminders.exactPermissionGranted == false) ...[
               const SizedBox(height: 20),
               const KoreanText(
-                '정해진 시각에 받으려면 알람 및 리마인더 권한을 허용해주세요. '
+                '정해진 시각에 받으려면 알람 및 리마인더 권한을 허용해 주세요. '
                 '허용하지 않으면 절전 상태에서 알림이 늦게 올 수 있어요.',
                 style: TextStyle(color: muted, height: 1.6),
               ),
@@ -115,6 +110,20 @@ class _DoseRemindersState extends State<DoseReminders> {
                 label: const Text('정확한 시간 알림 허용'),
               ),
             ],
+            const SizedBox(height: 20),
+            SoftPanel(
+              color: blueWash,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionLabel('앱을 가끔 열어 주세요'),
+                  KoreanText(
+                    '앱을 열면 이후 일정을 자동으로 이어서 예약해요. 예약된 마지막 날짜 전에 앱을 한 번 열어 주세요.'
+                    '${reminders.lastScheduledAt == null ? '' : '\n예약된 마지막 날짜 · ${_stamp(reminders.lastScheduledAt!)}'}',
+                  ),
+                ],
+              ),
+            ),
             if (reminders.isSupported) ...[
               const SizedBox(height: 20),
               Wrap(
@@ -138,6 +147,13 @@ class _DoseRemindersState extends State<DoseReminders> {
               '시간 변경이나 약 보관·삭제도 반영해요. '
               '보호자에게 보내는 놓친 복용 알림은 별도로 설정할 수 있어요.',
               style: TextStyle(color: muted, height: 1.6),
+            ),
+            ListRow(
+              title: '보호자에게 보내는 놓친 복용 알림 설정',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const Alarmtime()),
+              ),
             ),
           ],
         ),

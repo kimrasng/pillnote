@@ -81,7 +81,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           (_) => false,
         );
         _messengerKey.currentState?.showAppSnackBar(
-          '로그인 세션이 만료되었습니다. 로컬 데이터는 유지되며 다시 로그인할 수 있습니다.',
+          '로그인 세션이 만료됐어요. 이 기기의 데이터는 그대로 남아 있고 다시 로그인할 수 있어요.',
         );
       });
     });

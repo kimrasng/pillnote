@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
+import 'package:pillnote/screen/features/pillsearch.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 import 'package:pillnote/widgets/schedule_fields.dart';
 import 'package:pillnote/widgets/common/unsaved_changes.dart';
@@ -20,6 +21,9 @@ class _PillGroupEditState extends State<PillGroupEdit> {
   late final ScheduleDraft _schedule;
   late Set<String> _ids;
   bool _saving = false;
+  String? _selectionError, _timeError;
+  final _selectionKey = GlobalKey();
+  final _timeKey = GlobalKey();
   late final String _initialDraft;
 
   String get _draft =>
@@ -41,21 +45,25 @@ class _PillGroupEditState extends State<PillGroupEdit> {
     super.dispose();
   }
 
-  void _message(String message) =>
-      ScaffoldMessenger.of(context).showAppSnackBar(message);
   Future<void> _save() async {
     if (_saving) return;
-    if (!_form.currentState!.validate()) return;
-    if (_name.text.trim().isEmpty) {
-      _message('묶음 이름을 입력하세요.');
-      return;
-    }
-    if (_ids.isEmpty) {
-      _message('함께 복용할 약을 하나 이상 선택하세요.');
-      return;
-    }
-    if (_schedule.times.isEmpty) {
-      _message('복용 시간을 하나 이상 정하세요.');
+    final validName = _form.currentState!.validate();
+    setState(() {
+      _selectionError = _ids.isEmpty ? '함께 복용할 약을 하나 이상 골라 주세요.' : null;
+      _timeError = _schedule.times.isEmpty ? '복용 시간을 하나 이상 정해 주세요.' : null;
+    });
+    if (!validName || _selectionError != null || _timeError != null) {
+      final key = _selectionError != null ? _selectionKey : _timeKey;
+      if (validName) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && key.currentContext != null) {
+            Scrollable.ensureVisible(
+              key.currentContext!,
+              duration: const Duration(milliseconds: 180),
+            );
+          }
+        });
+      }
       return;
     }
     setState(() => _saving = true);
@@ -67,6 +75,12 @@ class _PillGroupEditState extends State<PillGroupEdit> {
         ..._schedule.data,
       });
       if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('약 묶음을 저장하지 못했어요. 다시 시도해 주세요.', error: true);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -77,7 +91,7 @@ class _PillGroupEditState extends State<PillGroupEdit> {
     final confirmed = await showConfirmDialog(
       context,
       title: '약 묶음을 삭제할까요?',
-      message: '묶음의 공통 일정만 삭제됩니다. 포함된 약과 지난 복용 기록은 유지돼요.',
+      message: '묶음의 공통 일정만 삭제돼요. 포함된 약과 지난 복용 기록은 그대로 남아요.',
       confirmLabel: '삭제',
       destructive: true,
     );
@@ -88,6 +102,12 @@ class _PillGroupEditState extends State<PillGroupEdit> {
         '${widget.group!['id']}',
       );
       if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('약 묶음을 삭제하지 못했어요. 다시 시도해 주세요.', error: true);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -129,7 +149,7 @@ class _PillGroupEditState extends State<PillGroupEdit> {
                     hintText: '예: 아침에 먹는 약',
                   ),
                   validator: (v) =>
-                      v == null || v.trim().isEmpty ? '묶음 이름을 입력하세요.' : null,
+                      v == null || v.trim().isEmpty ? '묶음 이름을 입력해 주세요.' : null,
                 ),
                 const SizedBox(height: 20),
                 SectionLabel(
@@ -139,7 +159,33 @@ class _PillGroupEditState extends State<PillGroupEdit> {
                     style: const TextStyle(color: blue, fontSize: 15),
                   ),
                 ),
-                if (pills.isEmpty) const EmptyNotice('내 약 상자에서 먼저 약을 추가하세요.'),
+                if (pills.isEmpty)
+                  SoftPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const KoreanText('내 약 상자에서 먼저 약을 추가해 주세요.'),
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const Pillsearch(),
+                              ),
+                            );
+                            if (mounted) setState(() {});
+                          },
+                          child: const Text('약 추가'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_selectionError != null)
+                  Padding(
+                    key: _selectionKey,
+                    padding: const EdgeInsets.only(top: 8),
+                    child: InlineError(_selectionError!),
+                  ),
                 ...pills.map(
                   (pill) => CheckboxListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
@@ -154,6 +200,7 @@ class _PillGroupEditState extends State<PillGroupEdit> {
                     onChanged: (value) => setState(() {
                       if (value == true) {
                         _ids.add('${pill['id']}');
+                        _selectionError = null;
                       } else {
                         _ids.remove('${pill['id']}');
                       }
@@ -163,7 +210,7 @@ class _PillGroupEditState extends State<PillGroupEdit> {
                 const SizedBox(height: 20),
                 const SoftPanel(
                   child: KoreanText(
-                    '묶음의 공통 일정이 개별 일정에 더해져요. 같은 약의 같은 시간은 한 번만 표시되고, 복용량은 각 약의 설정을 따릅니다.',
+                    '묶음의 공통 일정이 개별 일정에 더해져요. 같은 약의 같은 시간은 한 번만 표시되고, 복용량은 각 약의 설정을 따라요.',
                     style: TextStyle(color: muted, height: 1.6),
                   ),
                 ),
@@ -171,7 +218,11 @@ class _PillGroupEditState extends State<PillGroupEdit> {
                 ScheduleFields(
                   draft: _schedule,
                   showDosage: false,
-                  onChanged: () => setState(() {}),
+                  timeError: _timeError,
+                  timeErrorKey: _timeKey,
+                  onChanged: () => setState(() {
+                    if (_schedule.times.isNotEmpty) _timeError = null;
+                  }),
                 ),
               ],
             ),

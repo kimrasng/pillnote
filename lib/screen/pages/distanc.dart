@@ -24,6 +24,10 @@ class _DistancState extends State<Distanc> {
   bool _hasMoved = false;
   String _locationText = '서울 시청 주변 지도예요';
   String? _error;
+  bool _locationError = false, _permissionDenied = false;
+  bool _centerIsLocation = false;
+  LatLng? _retryCenter;
+  bool _retryIsLocation = false;
   int _request = 0;
   @override
   void dispose() {
@@ -48,10 +52,12 @@ class _DistancState extends State<Distanc> {
     setState(() {
       _locating = true;
       _error = null;
+      _locationError = false;
+      _permissionDenied = false;
     });
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        throw StateError('위치 서비스가 꺼져 있어요. 지도를 움직여 검색하거나 기기 설정에서 위치를 켜세요.');
+        throw StateError('위치 서비스가 꺼져 있어요. 지도를 움직여 검색하거나 기기 설정에서 위치를 켜 주세요.');
       }
       var current = await Geolocator.checkPermission();
       if (current == LocationPermission.denied) {
@@ -59,8 +65,9 @@ class _DistancState extends State<Distanc> {
       }
       if (current == LocationPermission.denied ||
           current == LocationPermission.deniedForever) {
+        _permissionDenied = true;
         throw StateError(
-          '위치 권한이 없어요. 지도를 움직여 검색하거나 기기 설정에서 PillNote의 위치 권한을 허용하세요.',
+          '위치 권한이 없어요. 지도를 움직여 검색하거나 기기 설정에서 PillNote의 위치 권한을 허용해 주세요.',
         );
       }
       final position = await Geolocator.getCurrentPosition(
@@ -73,17 +80,17 @@ class _DistancState extends State<Distanc> {
       if (_mapReady) _map.move(center, 15);
       setState(() {
         _myLocation = center;
-        _locationText = '현재 위치 주변';
         _hasMoved = false;
       });
-      await _search(center);
+      await _search(center, isLocation: true);
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = error is StateError
+        setState(() {
+          _locationError = true;
+          _error = error is StateError
               ? error.message.toString()
-              : '현재 위치를 확인하지 못했어요. 지도를 움직여 원하는 지역을 검색하세요.',
-        );
+              : '현재 위치를 확인하지 못했어요. 지도를 움직여 원하는 지역을 검색해 주세요.';
+        });
       }
     } finally {
       if (mounted) setState(() => _locating = false);
@@ -92,15 +99,17 @@ class _DistancState extends State<Distanc> {
 
   void _searchMapArea() {
     if (!_mapReady || _loading) return;
-    setState(() => _locationText = '지도에서 선택한 지역 주변');
     _search(_map.camera.center);
   }
 
-  Future<void> _search(LatLng center) async {
+  Future<void> _search(LatLng center, {bool isLocation = false}) async {
     final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
+      _locationError = false;
+      _retryCenter = center;
+      _retryIsLocation = isLocation;
     });
     try {
       final results = await ApiClient.instance.searchPharmacies(
@@ -114,15 +123,17 @@ class _DistancState extends State<Distanc> {
       setState(() {
         _pharmacies = results;
         _searchCenter = center;
+        _centerIsLocation = isLocation;
+        _locationText = isLocation ? '현재 위치 주변' : '지도에서 선택한 지역 주변';
         _selected = null;
         _hasMoved = false;
       });
-    } catch (error) {
+    } catch (_) {
       if (mounted && request == _request) {
         setState(
-          () => _error = error is ApiException
-              ? error.message
-              : '약국 정보를 불러오지 못했어요. 다시 검색하세요.',
+          () => _error = _searchCenter == null
+              ? '이 지역 약국을 불러오지 못했어요. 다시 시도해 주세요.'
+              : '이 지역 약국을 불러오지 못했어요. 이전 결과를 보여 드리고 있어요.',
         );
       }
     } finally {
@@ -225,7 +236,7 @@ class _DistancState extends State<Distanc> {
               SectionLabel('이 위치의 약국 ${pharmacies.length}곳'),
             for (final p in pharmacies) _detailCard(p),
             const Text(
-              '영업시간이 바뀔 수 있으니 방문 전에 전화로 확인하세요.',
+              '영업시간이 바뀔 수 있으니 방문 전에 전화로 확인해 주세요.',
               style: TextStyle(color: muted, fontSize: 13, height: 1.5),
             ),
           ],
@@ -325,8 +336,8 @@ class _DistancState extends State<Distanc> {
       for (final cluster in clusters)
         Marker(
           point: _point(cluster.first)!,
-          width: cluster.contains(_selected) ? 52 : 40,
-          height: cluster.contains(_selected) ? 52 : 40,
+          width: cluster.contains(_selected) ? 52 : 48,
+          height: cluster.contains(_selected) ? 52 : 48,
           child: Semantics(
             label: cluster.length > 1
                 ? '약국 ${cluster.length}곳'
@@ -414,7 +425,7 @@ class _DistancState extends State<Distanc> {
               child: Center(
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 40),
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     elevation: 2,
                   ),
@@ -455,26 +466,19 @@ class _DistancState extends State<Distanc> {
   );
 
   Widget _results() {
-    if (_error != null) {
-      return ErrorNotice(
-        message: _error!,
-        retryLabel: '지도 지역으로 다시 검색',
-        onRetry: _loading ? null : _searchMapArea,
-      );
-    }
-    if (_loading && _pharmacies.isEmpty) {
+    if (_loading && _pharmacies.isEmpty && _error == null) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator.adaptive()),
       );
     }
-    if (_pharmacies.isEmpty) {
+    if (_pharmacies.isEmpty && _error == null) {
       return EmptyState(
         icon: Icons.local_pharmacy_outlined,
         title: _searchCenter == null ? '어디서 찾아볼까요?' : '검색된 약국이 없어요',
         description: _searchCenter == null
             ? '현재 위치로 찾거나, 지도를 원하는 곳으로 옮긴 뒤 검색해 주세요.'
-            : '지도를 다른 지역으로 옮긴 뒤 다시 검색해 보세요.',
+            : '지도를 다른 지역으로 옮긴 뒤 다시 검색해 주세요.',
         padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
         action: _searchCenter == null
             ? FilledButton.icon(
@@ -487,15 +491,36 @@ class _DistancState extends State<Distanc> {
     }
     return Column(
       children: [
+        if (_error != null) ...[
+          ErrorNotice(
+            message: _error!,
+            retryLabel: '다시 시도',
+            onRetry: _loading || _locating
+                ? null
+                : _locationError
+                ? _location
+                : () {
+                    if (_retryCenter != null) {
+                      _search(_retryCenter!, isLocation: _retryIsLocation);
+                    }
+                  },
+          ),
+          if (_locationError && _permissionDenied)
+            TextButton(
+              onPressed: Geolocator.openAppSettings,
+              child: const Text('설정 열기'),
+            ),
+        ],
         for (final p in _pharmacies)
           _PharmacyTile(
             pharmacy: p,
             distance: _distanceLabel(p),
             selected: identical(p, _selected),
-            onTap: () => _focus(p),
-            onDetails: () => _details([p]),
+            onTap: () {
+              _focus(p);
+              _details([p]);
+            },
             onCall: () => _call(p),
-            onMap: () => _openNaverMap(p),
           ),
       ],
     );
@@ -517,11 +542,14 @@ class _DistancState extends State<Distanc> {
               _mapView(),
               const SizedBox(height: 8),
               Text(
-                _hasMoved && _searchCenter != null
-                    ? '지도를 옮겼어요. 위의 버튼으로 다시 검색하세요.'
-                    : _locationText,
+                _locationText,
                 style: const TextStyle(color: muted, fontSize: 12),
               ),
+              if (_hasMoved && _searchCenter != null)
+                const Text(
+                  '지도를 옮겼어요. 위의 버튼으로 다시 검색해 주세요.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
               const SizedBox(height: 8),
               SectionLabel(
                 '가까운 약국',
@@ -532,6 +560,11 @@ class _DistancState extends State<Distanc> {
                         style: const TextStyle(color: muted, fontSize: 13),
                       ),
               ),
+              if (_searchCenter != null)
+                Text(
+                  _centerIsLocation ? '현재 위치에서' : '검색 지역 중심에서',
+                  style: const TextStyle(color: muted, fontSize: 13),
+                ),
               _results(),
             ],
           ),
@@ -547,14 +580,12 @@ class _PharmacyTile extends StatelessWidget {
     required this.distance,
     required this.selected,
     required this.onTap,
-    required this.onDetails,
     required this.onCall,
-    required this.onMap,
   });
   final Map<String, dynamic> pharmacy;
   final String? distance;
   final bool selected;
-  final VoidCallback onTap, onDetails, onCall, onMap;
+  final VoidCallback onTap, onCall;
 
   @override
   Widget build(BuildContext context) => CardRow(
@@ -608,16 +639,6 @@ class _PharmacyTile extends StatelessWidget {
               onPressed: onCall,
               icon: const Icon(Icons.call_outlined, color: blue),
             ),
-          IconButton(
-            tooltip: '네이버 지도에서 열기',
-            onPressed: onMap,
-            icon: const Icon(Icons.map_outlined, color: blue),
-          ),
-          IconButton(
-            tooltip: '약국 정보 보기',
-            onPressed: onDetails,
-            icon: const Icon(Icons.info_outline, color: muted),
-          ),
         ],
       ),
     ),
@@ -684,6 +705,7 @@ class _InfoRow extends StatelessWidget {
         TextButton(
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
+            minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
           onPressed: onAction,

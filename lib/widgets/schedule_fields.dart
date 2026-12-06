@@ -31,7 +31,11 @@ class ScheduleFields extends StatefulWidget {
     this.compactPeriod = false,
     this.onUnitChanged,
     this.onChanged,
+    this.timeError,
+    this.timeErrorKey,
   });
+  final String? timeError;
+  final GlobalKey? timeErrorKey;
   final ScheduleDraft draft;
   final bool showDosage;
   final String unit;
@@ -120,7 +124,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const SectionLabel('복용 시간'),
-      const KoreanText('매일 복용할 시간을 선택하세요.', style: TextStyle(color: muted)),
+      const KoreanText('매일 복용할 시간을 선택해 주세요.', style: TextStyle(color: muted)),
       const SizedBox(height: 12),
       Wrap(
         spacing: 8,
@@ -144,6 +148,12 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
           ),
         ],
       ),
+      if (widget.timeError != null)
+        Padding(
+          key: widget.timeErrorKey,
+          padding: const EdgeInsets.only(top: 8),
+          child: InlineError(widget.timeError!),
+        ),
       if (widget.showDosage) ...[
         const SizedBox(height: 20),
         TextFormField(
@@ -156,7 +166,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
           validator: (value) {
             final n = double.tryParse(value ?? '');
             return n == null || !n.isFinite || n <= 0
-                ? '0보다 큰 수량을 입력하세요.'
+                ? '0보다 큰 수량을 입력해 주세요.'
                 : null;
           },
           onChanged: (value) {

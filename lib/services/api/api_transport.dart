@@ -60,7 +60,7 @@ class ApiTransport {
         throw const ApiException(
           statusCode: 401,
           code: 'AUTH_REQUIRED',
-          message: '로그인이 필요합니다.',
+          message: '로그인이 필요해요.',
         );
       }
       headers['authorization'] = 'Bearer $token';
@@ -78,19 +78,19 @@ class ApiTransport {
       throw const ApiException(
         statusCode: 0,
         code: 'NETWORK_TIMEOUT',
-        message: '서버 응답 시간이 초과되었습니다.',
+        message: '서버 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.',
       );
     } on SocketException {
       throw const ApiException(
         statusCode: 0,
         code: 'NETWORK_UNAVAILABLE',
-        message: '서버에 연결할 수 없습니다.',
+        message: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
       );
     } on http.ClientException {
       throw const ApiException(
         statusCode: 0,
         code: 'NETWORK_UNAVAILABLE',
-        message: '서버에 연결할 수 없습니다.',
+        message: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
       );
     }
     if (authenticated && generation != _sessionStore.generation) {
@@ -129,7 +129,7 @@ class ApiTransport {
       throw ApiException(
         statusCode: response.statusCode,
         code: 'INVALID_SERVER_RESPONSE',
-        message: '서버 응답을 해석할 수 없습니다.',
+        message: '서버 응답을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
       );
     }
   }
@@ -137,7 +137,7 @@ class ApiTransport {
   static const _sessionChanged = ApiException(
     statusCode: 401,
     code: 'SESSION_CHANGED',
-    message: '로그인 상태가 변경되었습니다. 다시 시도해주세요.',
+    message: '로그인 상태가 바뀌었어요. 다시 시도해 주세요.',
   );
 
   Future<bool> _refreshSession(UserSession current, int generation) {
@@ -167,7 +167,7 @@ class ApiTransport {
         throw const ApiException(
           statusCode: 502,
           code: 'INVALID_SERVER_RESPONSE',
-          message: '서버의 로그인 응답이 올바르지 않습니다.',
+          message: '서버의 로그인 응답이 올바르지 않아요. 다시 로그인해 주세요.',
         );
       }
       return await _sessionStore.replaceIfCurrent(
@@ -196,14 +196,14 @@ class ApiTransport {
       return ApiException(
         statusCode: response.statusCode,
         code: error['code']?.toString() ?? 'HTTP_ERROR',
-        message: error['message']?.toString() ?? '요청을 처리하지 못했습니다.',
+        message: error['message']?.toString() ?? '요청을 처리하지 못했어요. 다시 시도해 주세요.',
         details: error['details'],
       );
     } catch (_) {
       return ApiException(
         statusCode: response.statusCode,
         code: 'HTTP_ERROR',
-        message: '서버가 HTTP ${response.statusCode}를 반환했습니다.',
+        message: '요청을 처리하지 못했어요. (오류 ${response.statusCode})',
       );
     }
   }

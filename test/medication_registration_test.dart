@@ -71,7 +71,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, '약 이름'), '테스트약');
     await tap(tester, '등록하기');
     expect(Controller.getPills(), isEmpty);
-    expect(find.text('복용 시간을 선택하거나 나중에 시간 설정을 선택해주세요.'), findsOneWidget);
+    expect(find.text('복용 시간을 선택하거나 나중에 시간 설정을 선택해 주세요.'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, '한 번에 복용할 수량'),
       '0',
@@ -297,7 +297,7 @@ void main() {
       await tap(tester, '추가 설정');
       await tap(tester, '등록하기');
       expect(Controller.getPills(), isEmpty);
-      expect(find.text('0 이상의 수량을 입력하세요.'), findsOneWidget);
+      expect(find.text('0 이상의 수량을 입력해 주세요.'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, '현재 보유 수량'),
         '12',
@@ -359,7 +359,7 @@ void main() {
             expect(gateway.settingsOpened, 1);
             expect(Controller.getPills(), hasLength(2));
           } else {
-            expect(find.text('알림 예약을 확인해주세요'), findsOneWidget);
+            expect(find.text('알림 예약을 확인해 주세요'), findsOneWidget);
             gateway.dropSchedules = false;
             await tap(tester, '알림 다시 확인');
             expect(find.text('이 약의 알림이 예약됐어요'), findsOneWidget);

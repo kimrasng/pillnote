@@ -3,6 +3,7 @@ import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/screen/features/pillinfo.dart';
 import 'package:pillnote/screen/management/medication_form.dart';
+import 'package:pillnote/screen/management/pill_group_edit.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 import 'package:pillnote/widgets/common/unsaved_changes.dart';
 
@@ -34,8 +35,16 @@ class _PilmanagementState extends State<Pilmanagement> {
       builder: (_) => _StockEditor(pill: pill),
     );
     if (changes == null) return;
-    await AppServices.instance.medications.updatePill(widget.pillId, changes);
-    if (mounted) setState(() {});
+    try {
+      await AppServices.instance.medications.updatePill(widget.pillId, changes);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('수량을 저장하지 못했어요. 다시 시도해 주세요.', error: true);
+      }
+    }
   }
 
   Future<void> _archive(Map<String, dynamic> pill) async {
@@ -44,16 +53,24 @@ class _PilmanagementState extends State<Pilmanagement> {
       final confirm = await showConfirmDialog(
         context,
         title: '이 약을 보관할까요?',
-        message: '앞으로의 복용 일정에서 제외됩니다. 지난 기록과 약 정보는 보관되며 언제든 다시 꺼낼 수 있어요.',
+        message: '앞으로의 복용 일정에서 빠져요. 지난 기록과 약 정보는 남아 있고 언제든 다시 꺼낼 수 있어요.',
         confirmLabel: '보관',
       );
       if (!confirm) return;
     }
-    await AppServices.instance.medications.archivePill(
-      widget.pillId,
-      !archived,
-    );
-    if (mounted) setState(() {});
+    try {
+      await AppServices.instance.medications.archivePill(
+        widget.pillId,
+        !archived,
+      );
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('보관 상태를 바꾸지 못했어요. 다시 시도해 주세요.', error: true);
+      }
+    }
   }
 
   @override
@@ -126,7 +143,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                 if (Medication.isEnded(pill)) ...[
                   const SizedBox(height: 8),
                   const KoreanText(
-                    '복용 기간이 끝났어요. 다시 복용하려면 기간을 수정하세요.',
+                    '복용 기간이 끝났어요. 다시 복용하려면 기간을 수정해 주세요.',
                     style: TextStyle(color: warning),
                   ),
                 ],
@@ -135,20 +152,37 @@ class _PilmanagementState extends State<Pilmanagement> {
                   const Divider(),
                   const SizedBox(height: 12),
                   ...memberships.map(
-                    (g) => Text(
-                      '${g['name']} · ${Medication.times(g['times']).join(' · ')}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: blue,
-                        height: 1.7,
+                    (g) => InkWell(
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => PillGroupEdit(group: g),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '${g['name']} · ${Medication.times(g['times']).join(' · ')}${Medication.isEnded(g) ? ' · 종료됨' : ''}',
+                          style: TextStyle(
+                            fontSize: textSecondary,
+                            color: Medication.isEnded(g) ? muted : blue,
+                            height: 1.7,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  const KoreanText(
-                    '묶음 일정도 홈에 표시돼요. 같은 시간은 한 번만 체크해요.',
-                    style: TextStyle(color: muted, fontSize: 15),
-                  ),
+                  if (memberships.any((g) => !Medication.isEnded(g))) ...[
+                    const SizedBox(height: 6),
+                    const KoreanText(
+                      '묶음 일정도 홈에 표시돼요. 같은 시간은 한 번만 체크해요.',
+                      style: TextStyle(color: muted, fontSize: textSecondary),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -177,7 +211,7 @@ class _PilmanagementState extends State<Pilmanagement> {
                 const SizedBox(height: 8),
                 KoreanText(
                   Medication.isLowStock(pill)
-                      ? '몇 회분 남지 않았어요. 보유 수량을 확인하세요.'
+                      ? '몇 회분 남지 않았어요. 보유 수량을 확인해 주세요.'
                       : '수량은 선택 사항이에요. 복용 체크는 언제든 가능해요.',
                   style: TextStyle(
                     color: Medication.isLowStock(pill) ? warning : muted,
@@ -287,7 +321,7 @@ class _StockEditorState extends State<_StockEditor> {
                     validator: (value) {
                       final n = num.tryParse(value?.trim() ?? '');
                       return n == null || !n.isFinite || n < 0
-                          ? '0 이상의 수량을 입력하세요.'
+                          ? '0 이상의 수량을 입력해 주세요.'
                           : null;
                     },
                   ),

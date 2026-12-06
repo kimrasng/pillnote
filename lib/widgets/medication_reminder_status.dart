@@ -60,7 +60,7 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
         title = '이 기기에서는 복용 알림을 사용할 수 없어요';
         description =
             '복용 일정은 ${saved ? '저장됐어요' : '저장할 수 있어요'}. '
-            'iPhone이나 Android에서 알림을 이용해주세요.';
+            'iPhone이나 Android에서 알림을 이용해 주세요.';
       } else if (service.isBusy) {
         title = '알림 상태를 확인하고 있어요';
         description = '기기에 예약된 알림을 확인해요.';
@@ -73,12 +73,12 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
         title = '알림 권한이 필요해요';
         description =
             '약과 일정은 ${saved ? '저장됐어요' : '저장할 수 있어요'}. '
-            '복용 알림을 받으려면 기기에서 알림을 허용해주세요.';
+            '복용 알림을 받으려면 기기에서 알림을 허용해 주세요.';
       } else if (service.lastError != null) {
-        title = '알림 예약을 확인해주세요';
+        title = '알림 예약을 확인해 주세요';
         description = service.lastError!;
       } else if (service.permissionGranted != true) {
-        title = '알림 상태를 확인해주세요';
+        title = '알림 상태를 확인해 주세요';
         description = '알림 상태를 다시 확인한 뒤 예약 결과를 안내해요.';
       } else if (widget.pillId == null) {
         title = '복용 시간에 알림을 받아요';
@@ -93,13 +93,16 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
         title = '이 약의 예정된 알림이 없어요';
         description =
             '복용 기간이 끝났거나 아직 예약할 수 있는 기간 밖이에요. '
-            '일정은 저장됐으며 앱을 열면 이후 알림을 다시 확인해요.';
+            '일정은 저장됐고, 앱을 열면 이후 알림을 다시 확인해요.';
       }
       return SoftPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            KoreanText(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            KoreanText(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 8),
             KoreanText(
               description,
@@ -113,7 +116,11 @@ class _MedicationReminderStatusState extends State<MedicationReminderStatus>
               const SizedBox(height: 12),
               const KoreanText(
                 '알림 설정은 이 기기의 모든 복용 일정에 적용돼요.',
-                style: TextStyle(color: muted, fontSize: 15, height: 1.5),
+                style: TextStyle(
+                  color: muted,
+                  fontSize: textSecondary,
+                  height: 1.5,
+                ),
               ),
               if (!service.isEnabled || service.permissionGranted == false)
                 TextButton.icon(

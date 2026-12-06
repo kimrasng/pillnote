@@ -43,7 +43,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Register(apiClient: api)));
     await tester.tap(find.text('인증번호 받기'));
     await tester.pump();
-    expect(find.text('올바른 이메일을 입력해주세요.'), findsOneWidget);
+    expect(find.text('올바른 이메일 주소를 입력해 주세요.'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).decoration!.errorText,
       isNotNull,
@@ -87,7 +87,7 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(
         field.decoration!.errorText,
-        networkFailure ? '서버에 연결할 수 없습니다.' : 'Request rejected',
+        networkFailure ? '서버에 연결하지 못했어요. 다시 시도해 주세요.' : 'Request rejected',
       );
       expect(find.byType(SnackBar), findsNothing);
       expect(find.text('로그인 없이 시작하기').hitTestable(), findsOneWidget);
@@ -109,14 +109,14 @@ void main() {
       await tester.enterText(find.byType(TextField), 'first@example.com');
       await tester.tap(find.text('인증번호 받기'));
       await tester.pump();
-      await tester.enterText(find.byType(TextField), 'second@example.com');
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
       response.complete(
         http.Response('{"error":{"message":"Old error"}}', 400),
       );
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).decoration!.errorText,
-        isNull,
+        'Old error',
       );
       expect(find.byType(SnackBar), findsNothing);
     },

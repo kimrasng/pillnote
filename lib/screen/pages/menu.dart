@@ -12,6 +12,7 @@ import 'package:pillnote/services/session_store.dart';
 import 'package:pillnote/widgets/app_ui.dart' hide PageScrollView;
 import 'package:pillnote/widgets/auth_step_route.dart';
 import 'package:pillnote/widgets/common/page_scroll_view.dart';
+import 'package:pillnote/widgets/tab_visit.dart';
 
 class Menu extends StatefulWidget {
   const Menu({super.key, this.apiClient, this.sessionStore});
@@ -24,14 +25,15 @@ class Menu extends StatefulWidget {
 }
 
 class _MenuState extends State<Menu> {
-  bool _isBusy = false;
+  String? _busyAction;
+  bool get _isBusy => _busyAction != null;
 
   ApiClient get _api => widget.apiClient ?? ApiClient.instance;
   SessionStore get _sessions => widget.sessionStore ?? SessionStore.instance;
   bool get _isLoggedIn => _sessions.isLoggedIn;
 
   Future<void> _sync() async {
-    setState(() => _isBusy = true);
+    setState(() => _busyAction = 'sync');
     try {
       await AppServices.instance.sync.reconcileWithServer();
       if (!mounted) return;
@@ -40,14 +42,14 @@ class _MenuState extends State<Menu> {
     } on ApiException catch (error) {
       if (mounted) _showMessage(error.message, error: true);
     } catch (_) {
-      if (mounted) _showMessage('서버에 연결할 수 없습니다.', error: true);
+      if (mounted) _showMessage('서버에 연결하지 못했어요.', error: true);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
   Future<void> _logout() async {
-    setState(() => _isBusy = true);
+    setState(() => _busyAction = 'logout');
     try {
       await PushNotificationService.instance.unregisterCurrentDevice();
     } catch (_) {
@@ -74,7 +76,7 @@ class _MenuState extends State<Menu> {
       destructive: true,
     );
     if (!confirmed) return;
-    setState(() => _isBusy = true);
+    setState(() => _busyAction = 'logoutAll');
     try {
       await _api.logoutAll();
       if (!mounted) return;
@@ -85,7 +87,7 @@ class _MenuState extends State<Menu> {
     } on ApiException catch (error) {
       if (mounted) _showMessage(error.message, error: true);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
@@ -93,30 +95,30 @@ class _MenuState extends State<Menu> {
     final confirmed = await showConfirmDialog(
       context,
       title: '클라우드 백업 삭제',
-      message: '서버에 저장된 암호화 백업만 삭제합니다. 이 기기의 복약 데이터는 유지됩니다.',
+      message: '서버에 저장된 암호화 백업만 삭제해요. 이 기기의 복약 데이터는 그대로 남아요.',
       confirmLabel: '백업 삭제',
       destructive: true,
     );
     if (!confirmed) return;
-    setState(() => _isBusy = true);
+    setState(() => _busyAction = 'deleteBackup');
     try {
       await AppServices.instance.sync.deleteCloudBackup();
-      if (mounted) _showMessage('클라우드 백업을 삭제했습니다.');
+      if (mounted) _showMessage('클라우드 백업을 삭제했어요.');
     } on ApiException catch (error) {
       if (mounted) _showMessage(error.message, error: true);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
   Future<void> _deleteAccount() async {
     final email = _sessions.session?.email;
     if (_isBusy || email == null) return;
-    setState(() => _isBusy = true);
+    setState(() => _busyAction = 'deleteAccount');
     try {
       final debugCode = await _api.requestAccountDeletionCode();
       if (!mounted) return;
-      setState(() => _isBusy = false);
+      setState(() => _busyAction = null);
       await Navigator.of(context).push(
         AuthStepRoute(
           animate: !MediaQuery.disableAnimationsOf(context),
@@ -132,9 +134,9 @@ class _MenuState extends State<Menu> {
     } on ApiException catch (error) {
       if (mounted) _showMessage(error.message, error: true);
     } catch (_) {
-      if (mounted) _showMessage('서버에 연결할 수 없습니다.', error: true);
+      if (mounted) _showMessage('서버에 연결하지 못했어요.', error: true);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
@@ -160,6 +162,7 @@ class _MenuState extends State<Menu> {
 
   @override
   Widget build(BuildContext context) {
+    TabVisit.watch(context);
     final session = _sessions.session;
     final lastSync = AppServices.instance.sync.lastSyncedAt?.toLocal();
     return Scaffold(
@@ -191,7 +194,7 @@ class _MenuState extends State<Menu> {
                                     '내 계정',
                                     style: TextStyle(
                                       color: muted,
-                                      fontSize: 15,
+                                      fontSize: textSecondary,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -212,7 +215,7 @@ class _MenuState extends State<Menu> {
                             const KoreanText(
                               '내 기기에 저장하고 있어요',
                               style: TextStyle(
-                                fontSize: 18,
+                                fontSize: textSection,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -230,33 +233,41 @@ class _MenuState extends State<Menu> {
                         ),
                 ),
                 const SizedBox(height: 20),
-                const SectionLabel('복약 알림'),
+                const SectionLabel('내 복용 알림'),
                 _tile(
                   Icons.notifications_active_outlined,
                   '내 복용 시간 알림',
                   '앱을 열지 않아도 복용 시간에 알려드려요.',
-                  () => Navigator.push(
+                  () => _open(
                     context,
                     MaterialPageRoute<void>(
                       builder: (_) => const DoseReminders(),
                     ),
                   ),
                 ),
+                const SectionLabel('보호자에게 보내는 알림'),
                 _tile(
                   Icons.schedule_outlined,
                   '놓친 복용 알림',
-                  '보호자에게 알리기 전 대기 시간',
-                  () => Navigator.push(
+                  !_isLoggedIn
+                      ? '로그인하고 보호자를 연결하면 사용할 수 있어요.'
+                      : AppServices.instance
+                                .getSettings()['guardianAlertsEnabled'] ==
+                            false
+                      ? '꺼져 있어요'
+                      : '기록이 없으면 ${AppServices.instance.getSettings()['reminderMinutes'] ?? 30}분 뒤에 보호자에게 알려요',
+                  () => _open(
                     context,
                     MaterialPageRoute<void>(builder: (_) => const Alarmtime()),
                   ),
                 ),
+                const SectionLabel('보호자 연결'),
                 _tile(
                   Icons.family_restroom_outlined,
                   '보호자 연결',
-                  _isLoggedIn ? '연결 상태와 받은 초대 확인' : '로그인 후 보호자를 연결할 수 있어요.',
+                  _isLoggedIn ? '보호자 초대와 받은 초대를 관리해요' : '로그인 후 보호자를 연결할 수 있어요.',
                   _isLoggedIn
-                      ? () => Navigator.push(
+                      ? () => _open(
                           context,
                           MaterialPageRoute<void>(
                             builder: (_) => const Pushalarm(),
@@ -296,11 +307,14 @@ class _MenuState extends State<Menu> {
                       const SizedBox(height: 10),
                       KoreanText(
                         !_isLoggedIn
-                            ? '다른 기기에서도 기록을 보려면 로그인하세요.'
+                            ? '다른 기기에서도 기록을 보려면 로그인해 주세요.'
                             : lastSync == null
                             ? '아직 백업을 완료하지 않았어요.'
                             : '최근 백업: ${lastSync.month}월 ${lastSync.day}일 ${lastSync.hour.toString().padLeft(2, '0')}:${lastSync.minute.toString().padLeft(2, '0')}',
-                        style: const TextStyle(color: muted, fontSize: 15),
+                        style: const TextStyle(
+                          color: muted,
+                          fontSize: textSecondary,
+                        ),
                       ),
                       if (_isLoggedIn) ...[
                         const SizedBox(height: 16),
@@ -308,7 +322,7 @@ class _MenuState extends State<Menu> {
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             onPressed: _isBusy ? null : _sync,
-                            icon: _isBusy
+                            icon: _busyAction == 'sync'
                                 ? const AdaptiveSpinner(size: 18)
                                 : const Icon(Icons.sync, size: 18),
                             label: const Text('지금 백업하기'),
@@ -321,40 +335,58 @@ class _MenuState extends State<Menu> {
                 if (_isLoggedIn) ...[
                   const SizedBox(height: 20),
                   const SectionLabel('계정 관리'),
-                  _tile(Icons.logout, '로그아웃', null, _isBusy ? null : _logout),
+                  _tile(
+                    Icons.logout,
+                    '로그아웃',
+                    null,
+                    _isBusy ? null : _logout,
+                    busy: _busyAction == 'logout',
+                  ),
                   _tile(
                     Icons.devices_outlined,
                     '모든 기기에서 로그아웃',
                     null,
                     _isBusy ? null : _logoutAll,
+                    busy: _busyAction == 'logoutAll',
                   ),
                   _tile(
                     Icons.cloud_off_outlined,
                     '클라우드 백업 삭제',
                     '이 기기의 기록은 유지돼요.',
                     _isBusy ? null : _deleteCloudBackup,
+                    busy: _busyAction == 'deleteBackup',
                   ),
                   _tile(
                     Icons.delete_forever_outlined,
                     '계정 삭제',
                     '계정과 복약 데이터를 삭제해요.',
                     _isBusy ? null : _deleteAccount,
+                    busy: _busyAction == 'deleteAccount',
                     destructive: true,
                   ),
                 ],
                 const SizedBox(height: 36),
-                const Center(
-                  child: Text(
-                    'PillNote 1.0.0',
-                    style: TextStyle(color: muted, fontSize: 15),
+                if (const String.fromEnvironment(
+                  'FLUTTER_BUILD_NAME',
+                  defaultValue: '',
+                ).isNotEmpty)
+                  const Center(
+                    child: Text(
+                      'PillNote ${String.fromEnvironment('FLUTTER_BUILD_NAME')}',
+                      style: TextStyle(color: muted, fontSize: textSecondary),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _open(BuildContext context, Route<void> route) async {
+    await Navigator.push(context, route);
+    if (mounted) setState(() {});
   }
 
   void _login() {
@@ -372,7 +404,9 @@ class _MenuState extends State<Menu> {
     String? subtitle,
     VoidCallback? onTap, {
     bool destructive = false,
+    bool busy = false,
   }) => ListRow(
+    trailing: busy ? const AdaptiveSpinner(size: 18) : null,
     leading: Icon(icon),
     title: title,
     subtitle: subtitle,

@@ -159,7 +159,7 @@ class _StartupPermissionGateState extends State<StartupPermissionGate>
       style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: ink),
     ),
     const SizedBox(height: 16),
-    const Text('권한 요청 창이 차례로 표시돼요. 각 항목을 확인해주세요.'),
+    const Text('권한 요청 창이 차례로 표시돼요. 각 항목을 확인해 주세요.'),
     const SizedBox(height: 24),
     const ListTile(
       contentPadding: EdgeInsets.zero,
@@ -178,7 +178,9 @@ class _StartupPermissionGateState extends State<StartupPermissionGate>
         contentPadding: EdgeInsets.zero,
         leading: Icon(Icons.alarm_rounded, color: blue),
         title: Text('알람 및 리마인더'),
-        subtitle: Text('복용 알림을 정확한 시각에 보내기 위해 사용해요. 설정 화면에서 허용한 뒤 앱으로 돌아와주세요.'),
+        subtitle: Text(
+          '복용 알림을 정확한 시각에 보내기 위해 사용해요. 설정 화면에서 허용한 뒤 앱으로 돌아와 주세요.',
+        ),
       ),
     const SizedBox(height: 24),
     const Text(
@@ -195,7 +197,7 @@ class _StartupPermissionGateState extends State<StartupPermissionGate>
     const Icon(Icons.info_outline_rounded, size: 48, color: blue),
     const SizedBox(height: 24),
     const Text(
-      '권한을 한 번 더 확인해주세요',
+      '권한을 한 번 더 확인해 주세요',
       textAlign: TextAlign.center,
       style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: ink),
     ),
@@ -207,8 +209,8 @@ class _StartupPermissionGateState extends State<StartupPermissionGate>
     const SizedBox(height: 8),
     Text(
       widget.service.isAndroid
-          ? '다시 권한 허용하기를 누르면 알림과 위치 권한을 재요청해요. 알람 및 리마인더만 남으면 해당 설정을 바로 열어요. 요청 창이 표시되지 않으면 각 항목의 설정 버튼을 눌러주세요.'
-          : '각 항목의 설정 버튼으로 PillNote 설정을 바로 열 수 있어요. 위치는 열린 화면에서 권한 또는 위치 항목을 선택해주세요. 허용한 뒤 앱으로 돌아오면 자동으로 확인해요.',
+          ? '다시 권한 허용하기를 누르면 알림과 위치 권한을 재요청해요. 알람 및 리마인더만 남으면 해당 설정을 바로 열어요. 요청 창이 표시되지 않으면 각 항목의 설정 버튼을 눌러 주세요.'
+          : '각 항목의 설정 버튼으로 PillNote 설정을 바로 열 수 있어요. 위치는 열린 화면에서 권한 또는 위치 항목을 선택해 주세요. 허용한 뒤 앱으로 돌아오면 자동으로 확인해요.',
       style: const TextStyle(color: muted, height: 1.5),
     ),
     if (widget.service.lastError case final String error) ...[

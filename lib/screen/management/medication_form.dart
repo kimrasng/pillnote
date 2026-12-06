@@ -34,7 +34,9 @@ class _MedicationFormState extends State<MedicationForm> {
   late final ScheduleDraft _schedule;
   late bool _trackStock, _scheduleEnabled;
   bool _saving = false, _extrasOpen = false;
-  String? _stockError;
+  String? _stockError, _timeError;
+  final _timeErrorKey = GlobalKey();
+  final _nameKey = GlobalKey();
   Map<String, dynamic>? _savedPill;
   late String _unit;
   late final String _initialDraft;
@@ -92,17 +94,19 @@ class _MedicationFormState extends State<MedicationForm> {
     if (_trackStock && (stock == null || !stock.isFinite || stock < 0)) {
       setState(() {
         _extrasOpen = true;
-        _stockError = '0 이상의 수량을 입력하세요.';
+        _stockError = '0 이상의 수량을 입력해 주세요.';
       });
       _revealExtraError();
-      _message('보유 수량을 0 이상으로 입력하세요.');
+      _message('보유 수량을 0 이상으로 입력해 주세요.');
       return;
     }
-    if (!_form.currentState!.validate()) return;
-    if (_name.text.trim().isEmpty) {
+    if (_name.text.trim().isEmpty && _fromCatalogue && !_extrasOpen) {
       setState(() => _extrasOpen = true);
-      _revealExtraError();
-      _message('약 이름을 입력하세요.');
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    if (!_form.currentState!.validate()) {
+      if (_name.text.trim().isEmpty) _reveal(_nameKey);
       return;
     }
     if (_scheduleEnabled &&
@@ -111,7 +115,9 @@ class _MedicationFormState extends State<MedicationForm> {
       return;
     }
     if (_scheduleEnabled && _schedule.times.isEmpty) {
-      _message('복용 시간을 선택하거나 나중에 시간 설정을 선택해주세요.');
+      setState(() => _timeError = '복용 시간을 하나 이상 정해 주세요.');
+      _reveal(_timeErrorKey);
+      _message('복용 시간을 선택하거나 나중에 시간 설정을 선택해 주세요.');
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
@@ -141,10 +147,22 @@ class _MedicationFormState extends State<MedicationForm> {
         if (mounted) setState(() => _savedPill = {...data, 'id': id});
       }
     } catch (_) {
-      if (mounted) _message('약을 저장하지 못했어요. 다시 시도해주세요.');
+      if (mounted) _message('약을 저장하지 못했어요. 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && key.currentContext != null) {
+        Scrollable.ensureVisible(
+          key.currentContext!,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: const Duration(milliseconds: 180),
+        );
+      }
+    });
   }
 
   void _revealExtraError() {
@@ -192,7 +210,7 @@ class _MedicationFormState extends State<MedicationForm> {
           children: [
             const SectionLabel('기존 약과 같은 시간 사용'),
             const Text(
-              '복용 시간만 가져와요. 이 약의 복용량과 기간은 따로 정해주세요.',
+              '복용 시간만 가져와요. 이 약의 복용량과 기간은 따로 정해 주세요.',
               style: TextStyle(color: muted, height: 1.5),
             ),
             const SizedBox(height: 12),
@@ -213,6 +231,7 @@ class _MedicationFormState extends State<MedicationForm> {
       setState(() {
         _schedule.times = times;
         _scheduleEnabled = true;
+        _timeError = null;
       });
     }
   }
@@ -244,10 +263,11 @@ class _MedicationFormState extends State<MedicationForm> {
   );
 
   Widget _nameField() => TextFormField(
+    key: _nameKey,
     controller: _name,
     decoration: const InputDecoration(labelText: '약 이름'),
     validator: (value) =>
-        value == null || value.trim().isEmpty ? '약 이름을 입력하세요.' : null,
+        value == null || value.trim().isEmpty ? '약 이름을 입력해 주세요.' : null,
   );
 
   List<Widget> _extraFields() => [
@@ -290,7 +310,7 @@ class _MedicationFormState extends State<MedicationForm> {
         validator: (value) {
           final stock = num.tryParse(value?.trim() ?? '');
           return stock == null || !stock.isFinite || stock < 0
-              ? '0 이상의 수량을 입력하세요.'
+              ? '0 이상의 수량을 입력해 주세요.'
               : null;
         },
       ),
@@ -351,7 +371,11 @@ class _MedicationFormState extends State<MedicationForm> {
                     ),
                   ScheduleFields(
                     draft: _schedule,
-                    onChanged: () => setState(() {}),
+                    timeError: _timeError,
+                    timeErrorKey: _timeErrorKey,
+                    onChanged: () => setState(() {
+                      if (_schedule.times.isNotEmpty) _timeError = null;
+                    }),
                     unit: _unit,
                     compactPeriod: true,
                     onUnitChanged: (value) => setState(() => _unit = value),

@@ -15,6 +15,7 @@ class CustomTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final bool showSearchIcon;
   final String? errorText;
+  final bool enabled;
 
   const CustomTextField({
     super.key,
@@ -30,6 +31,7 @@ class CustomTextField extends StatelessWidget {
     this.textInputAction,
     this.showSearchIcon = false,
     this.errorText,
+    this.enabled = true,
   });
 
   @override
@@ -40,6 +42,7 @@ class CustomTextField extends StatelessWidget {
         SizedBox(height: 8),
         TextField(
           controller: controller,
+          enabled: enabled,
           obscureText: isPassword,
           keyboardType: keyboardType,
           onSubmitted: onSubmitted,

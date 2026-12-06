@@ -118,8 +118,8 @@ class PushNotificationService {
 
   String get statusMessage {
     if (!isConfigured) return '현재 환경에서는 기기 알림을 사용할 수 없어요.';
-    if (permissionGranted == false) return '기기 설정에서 PillNote 알림을 허용하세요.';
-    if (isRegistered) return '이 기기에서 알림을 받을 준비가 되었어요.';
+    if (permissionGranted == false) return '기기 설정에서 PillNote 알림을 허용해 주세요.';
+    if (isRegistered) return '이 기기에서 알림을 받을 준비가 됐어요.';
     return '알림을 켜면 보호자 알림을 받을 수 있어요.';
   }
 
@@ -152,7 +152,7 @@ class PushNotificationService {
   Future<void> _initialize() async {
     if (_initialized) return;
     if (!isConfigured) {
-      lastError = 'Firebase 앱 설정이 없습니다. Firebase iOS/Android 앱 설정을 먼저 추가해주세요.';
+      lastError = 'Firebase 앱 설정이 없어요. Firebase iOS/Android 앱 설정을 먼저 추가해 주세요.';
       return;
     }
     try {
@@ -177,8 +177,8 @@ class PushNotificationService {
 
   static String foregroundMessageText(RemoteMessage message) {
     return switch (message.data['type']) {
-      'missed-dose' => '확인이 필요한 복약 알림이 도착했습니다.',
-      _ => '새로운 알림이 도착했습니다.',
+      'missed-dose' => '확인이 필요한 복약 알림이 도착했어요.',
+      _ => '새로운 알림이 도착했어요.',
     };
   }
 
@@ -202,11 +202,11 @@ class PushNotificationService {
 
   Future<bool> registerCurrentDevice() async {
     if (!_sessions.isLoggedIn) {
-      lastError = 'Push 알림을 등록하려면 먼저 로그인해주세요.';
+      lastError = '보호자 알림을 받으려면 먼저 로그인해 주세요.';
       return false;
     }
     if (!isConfigured) {
-      lastError = 'Firebase 앱 설정이 없습니다. Firebase 프로젝트에 iOS/Android 앱을 등록해주세요.';
+      lastError = 'Firebase 앱 설정이 없어요. Firebase 프로젝트에 iOS/Android 앱을 등록해 주세요.';
       return false;
     }
     await initialize();
@@ -219,23 +219,23 @@ class PushNotificationService {
           status == AuthorizationStatus.authorized ||
           status == AuthorizationStatus.provisional;
       if (status == AuthorizationStatus.denied) {
-        lastError = '알림 권한이 거부되었습니다.';
+        lastError = '알림 권한이 거부됐어요. 기기 설정에서 PillNote 알림을 허용해 주세요.';
         return false;
       }
       if (status == AuthorizationStatus.notDetermined) {
-        lastError = '알림 권한을 확인하지 못했습니다. 시스템 설정에서 알림을 허용해주세요.';
+        lastError = '알림 권한을 확인하지 못했어요. 기기 설정에서 알림을 허용해 주세요.';
         return false;
       }
 
       if (_messaging.isIos && await _waitForApnsToken() == null) {
         lastError =
-            'APNs 기기 토큰을 받지 못했습니다. iOS Push Notifications 설정과 APNs 키를 확인해주세요.';
+            'APNs 기기 토큰을 받지 못했어요. iOS Push Notifications 설정과 APNs 키를 확인해 주세요.';
         return false;
       }
 
       final token = await _messaging.token();
       if (token == null || token.isEmpty) {
-        lastError = 'FCM 기기 토큰을 받지 못했습니다.';
+        lastError = 'FCM 기기 토큰을 받지 못했어요. 잠시 후 다시 시도해 주세요.';
         return false;
       }
       if (generation != _sessions.generation || !_registrationEnabled) {
@@ -264,16 +264,16 @@ class PushNotificationService {
     if (error is ApiException) return error.message;
     final raw = error.toString();
     if (raw.contains('apns-token-not-set')) {
-      return 'APNs 토큰이 아직 준비되지 않았습니다. 잠시 후 다시 시도해주세요.';
+      return 'APNs 토큰이 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.';
     }
     if (raw.contains('no-app') || raw.contains('configuration-not-found')) {
-      return 'Firebase 앱 설정을 찾을 수 없습니다. Firebase 프로젝트 설정을 확인해주세요.';
+      return 'Firebase 앱 설정을 찾지 못했어요. Firebase 프로젝트 설정을 확인해 주세요.';
     }
     if (raw.contains('permission-blocked') ||
         raw.contains('permission-denied')) {
-      return '알림 권한이 차단되어 있습니다. 시스템 설정에서 PillNote 알림을 허용해주세요.';
+      return '알림 권한이 차단되어 있어요. 기기 설정에서 PillNote 알림을 허용해 주세요.';
     }
-    return 'Push 알림을 초기화하지 못했습니다. Firebase 및 APNs 설정을 확인해주세요.';
+    return '알림을 준비하지 못했어요. Firebase와 APNs 설정을 확인해 주세요.';
   }
 
   Future<void> unregisterCurrentDevice() async {

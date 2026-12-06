@@ -96,7 +96,7 @@ class _PillsearchState extends State<Pillsearch> {
     body: PageScrollView(
       title: '약 추가',
       compactHeading: true,
-      subtitle: '1단계 · 복용할 약을 검색하거나 직접 입력해주세요.',
+      subtitle: '1단계 · 복용할 약을 검색하거나 직접 입력해 주세요.',
       showBackButton: true,
       sliver: SliverMainAxisGroup(
         slivers: [
@@ -141,7 +141,11 @@ class _PillsearchState extends State<Pillsearch> {
           else if (_results.isEmpty)
             SliverToBoxAdapter(
               child: EmptyState(
-                title: _searched ? '검색 결과가 없어요' : '포장에 적힌 이름으로 찾아보세요',
+                title: _searched
+                    ? '검색 결과가 없어요'
+                    : _search.text.trim().length == 1
+                    ? '한 글자 더 입력해 주세요.'
+                    : '포장에 적힌 이름으로 찾아보세요',
                 description: _searched
                     ? '검색되지 않는 약이나 영양제는\n아래에서 직접 입력할 수 있어요.'
                     : '검색이 어려우면 직접 입력해도 돼요.',
@@ -167,15 +171,12 @@ class _PillsearchState extends State<Pillsearch> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: () => Navigator.push<void>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => Pillinfo(
-                              pillSEQ: '${pill['ITEM_SEQ']}',
-                              isLocal: false,
-                              canSelect: false,
-                              apiClient: widget.apiClient,
-                            ),
+                        onPressed: () => _open(
+                          Pillinfo(
+                            pillSEQ: '${pill['ITEM_SEQ']}',
+                            isLocal: false,
+                            canSelect: true,
+                            apiClient: widget.apiClient,
                           ),
                         ),
                         icon: const Icon(Icons.info_outline, size: 18),

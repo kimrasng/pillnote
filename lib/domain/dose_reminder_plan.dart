@@ -106,7 +106,7 @@ class DoseReminder {
       '${at.hour.toString().padLeft(2, '0')}:'
       '${at.minute.toString().padLeft(2, '0')}';
   String get title => 'PillNote 복용 시간 알림';
-  String get body => '$time 복용할 약이 $doseCount개 있어요. 오늘 일정을 확인해주세요.';
+  String get body => '$time 복용할 약이 $doseCount개 있어요. 오늘 일정을 확인해 주세요.';
   // No medication names or account identifiers appear on the lock screen.
   String payload({required bool exact}) =>
       '$payloadPrefix'

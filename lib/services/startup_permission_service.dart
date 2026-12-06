@@ -189,7 +189,7 @@ class StartupPermissionService extends ChangeNotifier {
     // Some platforms deliver this result only after returning to the app.
     await _checkAll();
     if (settingsUnavailable) {
-      lastError = '기기 설정을 열지 못했어요. 휴대폰 설정에서 PillNote 권한을 변경해주세요.';
+      lastError = '기기 설정을 열지 못했어요. 휴대폰 설정에서 PillNote 권한을 변경해 주세요.';
     }
     if (!_disposed && missingPermissions.isEmpty) await completeSetup();
   }

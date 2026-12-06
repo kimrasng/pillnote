@@ -7,6 +7,7 @@ import 'package:pillnote/widgets/custom_text_field.dart';
 import 'package:pillnote/widgets/auth_layout.dart';
 import 'package:pillnote/widgets/auth_step_route.dart';
 import 'package:pillnote/widgets/common/adaptive.dart';
+import 'package:pillnote/widgets/common/app_snack_bar.dart';
 
 class Register extends StatefulWidget {
   const Register({super.key, this.apiClient});
@@ -27,6 +28,7 @@ class _RegisterState extends State<Register>
   );
   bool _isLoading = false;
   bool _isLeaving = false;
+  bool _isStartingGuest = false;
   String? _emailError;
   bool _messengerInitialized = false;
 
@@ -47,11 +49,11 @@ class _RegisterState extends State<Register>
   }
 
   Future<void> _handleRegister() async {
-    if (_isLeaving || _isLoading) return;
+    if (_isLeaving || _isLoading || _isStartingGuest) return;
     final requestedText = emailController.text;
     final email = emailController.text.trim().toLowerCase();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      setState(() => _emailError = '올바른 이메일을 입력해주세요.');
+      setState(() => _emailError = '올바른 이메일 주소를 입력해 주세요.');
       return;
     }
 
@@ -90,7 +92,7 @@ class _RegisterState extends State<Register>
       }
     } catch (_) {
       if (mounted && !_isLeaving && emailController.text == requestedText) {
-        setState(() => _emailError = '서버에 연결할 수 없습니다.');
+        setState(() => _emailError = '서버에 연결하지 못했어요. 다시 시도해 주세요.');
       }
     } finally {
       _revealEmail();
@@ -121,13 +123,25 @@ class _RegisterState extends State<Register>
   }
 
   Future<void> _startWithoutLogin() async {
-    await AppServices.instance.setOnboardingCompleted(true);
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute<void>(builder: (context) => const Main()),
-      (route) => false,
-    );
+    if (_isStartingGuest || _isLoading || _isLeaving) return;
+    setState(() => _isStartingGuest = true);
+    try {
+      await AppServices.instance.setOnboardingCompleted(true);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute<void>(builder: (context) => const Main()),
+        (route) => false,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('시작하지 못했어요. 다시 시도해 주세요.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _isStartingGuest = false);
+    }
   }
 
   @override
@@ -154,7 +168,7 @@ class _RegisterState extends State<Register>
         ),
       ),
       title: '로그인',
-      description: '이메일로 로그인하고\n복약 기록을 이어서 관리하세요.',
+      description: '이메일로 로그인하고\n복약 기록을 이어서 관리해요.',
       contentAnimation: _contentVisibility,
       fields: [
         AutofillGroup(
@@ -163,6 +177,7 @@ class _RegisterState extends State<Register>
             hint: 'example@email.com',
             keyboardType: TextInputType.emailAddress,
             controller: emailController,
+            enabled: !_isLoading && !_isLeaving && !_isStartingGuest,
             errorText: _emailError,
             onChanged: (_) {
               if (_emailError != null) setState(() => _emailError = null);
@@ -177,7 +192,9 @@ class _RegisterState extends State<Register>
       ],
       actions: [
         FilledButton(
-          onPressed: _isLoading || _isLeaving ? null : _handleRegister,
+          onPressed: _isLoading || _isLeaving || _isStartingGuest
+              ? null
+              : _handleRegister,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -195,7 +212,9 @@ class _RegisterState extends State<Register>
         ),
         const SizedBox(height: 12),
         TextButton(
-          onPressed: _isLeaving || _isLoading ? null : _startWithoutLogin,
+          onPressed: _isLeaving || _isLoading || _isStartingGuest
+              ? null
+              : _startWithoutLogin,
           child: const Text('로그인 없이 시작하기'),
         ),
       ],

@@ -9,6 +9,7 @@ import 'package:pillnote/screen/pages/home.dart';
 import 'package:pillnote/screen/pages/pill.dart';
 import 'package:pillnote/screen/pages/menu.dart';
 import 'package:pillnote/widgets/app_ui.dart';
+import 'package:pillnote/widgets/tab_visit.dart';
 
 class Main extends StatefulWidget {
   const Main({super.key});
@@ -28,7 +29,18 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
     (label: '설정', icon: 'assets/icon/menu.svg'),
   ];
 
-  final List<Widget> _pages = const [Home(), Pill(), Distanc(), Menu()];
+  final List<Widget?> _pages = List.filled(4, null);
+  final List<int> _visits = List.filled(4, 0);
+
+  void _selectTab(int index) {
+    if (index == _currentIndex) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _currentIndex = index;
+      // Kept-alive tabs redraw on return so they show data changed elsewhere.
+      _visits[index]++;
+    });
+  }
 
   @override
   void initState() {
@@ -86,9 +98,23 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    _pages[_currentIndex] ??= switch (_currentIndex) {
+      0 => Home(onOpenMedicationBox: () => _selectTab(1)),
+      1 => const Pill(),
+      2 => const Distanc(),
+      _ => const Menu(),
+    };
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: _pages[_currentIndex],
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          for (var i = 0; i < _pages.length; i++)
+            _pages[i] == null
+                ? const SizedBox.shrink()
+                : TabVisit(visit: _visits[i], child: _pages[i]!),
+        ],
+      ),
       bottomNavigationBar: _buildBottomBar(),
     );
   }
@@ -97,14 +123,11 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey.shade200, width: 1)),
+        border: const Border(top: BorderSide(color: line, width: 1)),
       ),
       child: NavigationBar(
         selectedIndex: _currentIndex,
-        onDestinationSelected: (i) {
-          if (i != _currentIndex) HapticFeedback.selectionClick();
-          setState(() => _currentIndex = i);
-        },
+        onDestinationSelected: _selectTab,
         backgroundColor: Colors.white,
         elevation: 0,
         height: 70,
@@ -122,9 +145,7 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
                 : FontWeight.w500,
-            color: states.contains(WidgetState.selected)
-                ? blue
-                : Colors.black54,
+            color: states.contains(WidgetState.selected) ? blue : muted,
           ),
         ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -135,10 +156,7 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
                   item.icon,
                   width: 24,
                   height: 24,
-                  colorFilter: ColorFilter.mode(
-                    Colors.black54,
-                    BlendMode.srcIn,
-                  ),
+                  colorFilter: ColorFilter.mode(muted, BlendMode.srcIn),
                 ),
                 selectedIcon: SvgPicture.asset(
                   item.icon,

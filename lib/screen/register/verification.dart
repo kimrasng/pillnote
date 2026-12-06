@@ -6,6 +6,7 @@ import '../../widgets/auth_layout.dart';
 import '../../widgets/auth_step_route.dart';
 import 'package:pillnote/widgets/common/app_colors.dart';
 import 'package:pillnote/widgets/common/app_snack_bar.dart';
+import 'package:pillnote/widgets/app_ui.dart' show InlineError;
 import '../../widgets/common/adaptive.dart';
 import '../../widgets/home_entry_route.dart';
 import '../../widgets/verification_code_field.dart';
@@ -56,6 +57,8 @@ class _VerificationState extends State<Verification>
   Timer? _resendTimer;
   int _arrivalSequence = 0;
   String? _debugCode;
+  String? _codeError;
+  String _lastCode = '';
 
   ApiClient get _api => widget.apiClient ?? ApiClient.instance;
   bool get _isDeletingAccount => widget.onDeleteAccount != null;
@@ -64,7 +67,15 @@ class _VerificationState extends State<Verification>
   void initState() {
     super.initState();
     _debugCode = widget.debugCode;
+    codeController.addListener(_clearCodeError);
     _startCooldown(widget.resendCooldownSeconds);
+  }
+
+  void _clearCodeError() {
+    final text = codeController.text;
+    if (text == _lastCode) return;
+    _lastCode = text;
+    if (_codeError != null) setState(() => _codeError = null);
   }
 
   void _startCooldown(int seconds) {
@@ -85,11 +96,14 @@ class _VerificationState extends State<Verification>
     if (_isReturning || _isLoading || _isResending) return;
     final code = codeController.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      ScaffoldMessenger.of(context).showAppSnackBar('6자리 인증번호를 입력해주세요.');
+      setState(() => _codeError = '6자리 인증번호를 입력해 주세요.');
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _codeError = null;
+    });
     try {
       final deleteAccount = widget.onDeleteAccount;
       if (deleteAccount != null) {
@@ -115,14 +129,14 @@ class _VerificationState extends State<Verification>
       );
     } on ApiException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showAppSnackBar(error.message);
+        setState(() => _codeError = error.message);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showAppSnackBar(
-          _isDeletingAccount
-              ? '계정 삭제 중 오류가 발생했습니다. 다시 시도해주세요.'
-              : '로그인 처리 중 오류가 발생했습니다.',
+        setState(
+          () => _codeError = _isDeletingAccount
+              ? '계정을 삭제하지 못했어요. 다시 시도해 주세요.'
+              : '로그인하지 못했어요. 다시 시도해 주세요.',
         );
       }
     } finally {
@@ -145,17 +159,19 @@ class _VerificationState extends State<Verification>
         _debugCode = debugCode;
       });
       ScaffoldMessenger.of(context).showAppSnackBar(
-        debugCode == null ? '인증번호를 다시 발송했습니다.' : '개발용 인증번호: $debugCode',
+        debugCode == null ? '인증번호를 다시 보냈어요.' : '개발용 인증번호: $debugCode',
       );
-    } on ApiException catch (error) {
+    } on ApiException catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showAppSnackBar(error.message);
+        ScaffoldMessenger.of(
+          context,
+        ).showAppSnackBar('인증번호를 보내지 못했어요. 다시 시도해 주세요.');
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showAppSnackBar('인증번호를 보내지 못했어요. 다시 시도하세요.');
+        ).showAppSnackBar('인증번호를 보내지 못했어요. 다시 시도해 주세요.');
       }
     } finally {
       if (mounted) setState(() => _isResending = false);
@@ -179,6 +195,7 @@ class _VerificationState extends State<Verification>
   @override
   void dispose() {
     _resendTimer?.cancel();
+    codeController.removeListener(_clearCodeError);
     codeController.dispose();
     _returnVisibility.dispose();
     super.dispose();
@@ -198,13 +215,14 @@ class _VerificationState extends State<Verification>
       child: AuthLayout(
         contentAnimation: _isReturning ? _returnVisibility : null,
         title: _isDeletingAccount ? '계정 삭제 인증' : '인증번호 입력',
-        description: '${widget.email}로 인증번호를 보냈어요.\n6자리 번호를 입력해주세요.',
+        description: '${widget.email}로 인증번호를 보냈어요.\n6자리 번호를 입력해 주세요.',
         fields: [
           AutofillGroup(
             child: VerificationCodeField(
               controller: codeController,
               enabled: !_isLoading && !_isReturning && !_isResending,
               repeatArrival: !_isDeletingAccount,
+              pauseArrival: _isLoading,
               arrivalSequence: _arrivalSequence,
               arrivalDelay:
                   _arrivalSequence == 0 &&
@@ -215,6 +233,7 @@ class _VerificationState extends State<Verification>
               onSubmitted: _isDeletingAccount ? null : (_) => _handleVerify(),
             ),
           ),
+          if (_codeError != null) InlineError(_codeError!),
           if (_debugCode != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -257,7 +276,18 @@ class _VerificationState extends State<Verification>
                 ? null
                 : _handleVerify,
             child: _isLoading
-                ? const AdaptiveSpinner(size: 22, color: Colors.white)
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AdaptiveSpinner(
+                        size: 22,
+                        color: Colors.white,
+                        semanticsLabel: _isDeletingAccount ? '계정 삭제 중' : '인증 중',
+                      ),
+                      const SizedBox(width: 12),
+                      Text(_isDeletingAccount ? '계정 삭제 중…' : '인증 중…'),
+                    ],
+                  )
                 : Text(_isDeletingAccount ? '계정 삭제' : '인증 완료'),
           ),
           if (Navigator.canPop(context)) ...[

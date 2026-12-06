@@ -7,6 +7,7 @@ import 'package:pillnote/screen/management/pilmanagement.dart';
 import 'package:pillnote/screen/management/pill_groups.dart';
 import 'package:pillnote/widgets/app_ui.dart' hide PageScrollView;
 import 'package:pillnote/widgets/common/page_scroll_view.dart';
+import 'package:pillnote/widgets/tab_visit.dart';
 
 class Pill extends StatefulWidget {
   const Pill({super.key});
@@ -16,6 +17,7 @@ class Pill extends StatefulWidget {
 
 class _PillState extends State<Pill> {
   late final SnapshotSyncService _sync;
+  final _search = TextEditingController();
 
   @override
   void initState() {
@@ -31,6 +33,7 @@ class _PillState extends State<Pill> {
   @override
   void dispose() {
     _sync.removeListener(_onSynced);
+    _search.dispose();
     super.dispose();
   }
 
@@ -46,6 +49,7 @@ class _PillState extends State<Pill> {
 
   @override
   Widget build(BuildContext context) {
+    TabVisit.watch(context);
     final pills = AppServices.instance.medications.getPills();
     final groups = AppServices.instance.medications.getGroups();
     bool stored(Map<String, dynamic> p) => isStoredMedication(p, groups);
@@ -82,20 +86,20 @@ class _PillState extends State<Pill> {
                           : 0,
                     ),
                     child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const EmptyState(
-                        title: '첫 번째 약을 등록해요',
-                        description:
-                            '약 이름을 검색하거나 직접 입력하면\n복용 일정까지 바로 설정할 수 있어요.',
-                        padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EmptyState(
+                            title: '첫 번째 약을 등록해요',
+                            description:
+                                '약 이름을 검색하거나 직접 입력하면\n복용 일정까지 바로 설정할 수 있어요.',
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          const SizedBox(height: 24),
+                          _groupManagement(),
+                        ],
                       ),
-                      const SizedBox(height: 24),
-                      _groupManagement(),
-                    ],
-                  ),
                     ),
                   ),
                 ),
@@ -105,6 +109,7 @@ class _PillState extends State<Pill> {
           if (pills.isNotEmpty) ...[
             const SizedBox(height: 12),
             TextField(
+              controller: _search,
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
                 labelText: '내 약 검색',
@@ -139,12 +144,24 @@ class _PillState extends State<Pill> {
                 ChoiceChip(
                   label: Text('관리 중 ${active.length}'),
                   selected: !_showArchived,
-                  onSelected: (_) => setState(() => _showArchived = false),
+                  onSelected: (_) => setState(() {
+                    if (_showArchived) {
+                      _search.clear();
+                      _query = '';
+                    }
+                    _showArchived = false;
+                  }),
                 ),
                 ChoiceChip(
                   label: Text('보관 · 종료 ${archived.length}'),
                   selected: _showArchived,
-                  onSelected: (_) => setState(() => _showArchived = true),
+                  onSelected: (_) => setState(() {
+                    if (!_showArchived) {
+                      _search.clear();
+                      _query = '';
+                    }
+                    _showArchived = true;
+                  }),
                 ),
               ],
             ),
@@ -175,6 +192,8 @@ class _PillState extends State<Pill> {
                   : '관리 중인 약이 없어요',
               description: _query.isNotEmpty
                   ? '다른 이름으로 검색해 보세요.'
+                  : _showArchived
+                  ? '보관하거나 기간이 끝난 약이 여기에 모여요.'
                   : '추가한 약과 복용 기록은 여기서 관리할 수 있어요.',
             ),
           ...displayed.map((pill) => _row(pill, groups)),

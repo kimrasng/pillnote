@@ -16,6 +16,7 @@ class VerificationCodeField extends StatefulWidget {
     this.arrivalSequence = 0,
     this.arrivalDelay = const Duration(milliseconds: 180),
     this.repeatArrival = false,
+    this.pauseArrival = false,
   });
 
   final TextEditingController controller;
@@ -25,6 +26,7 @@ class VerificationCodeField extends StatefulWidget {
   final int arrivalSequence;
   final Duration arrivalDelay;
   final bool repeatArrival;
+  final bool pauseArrival;
 
   @override
   State<VerificationCodeField> createState() => _VerificationCodeFieldState();
@@ -69,7 +71,8 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
       widget.controller.addListener(_refresh);
     }
     if (oldWidget.arrivalSequence != widget.arrivalSequence ||
-        oldWidget.repeatArrival != widget.repeatArrival) {
+        oldWidget.repeatArrival != widget.repeatArrival ||
+        oldWidget.pauseArrival != widget.pauseArrival) {
       _playArrival();
     }
   }
@@ -92,11 +95,10 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
 
   void _playArrival() {
     _cancelArrival();
-    if (_reduceMotion == true) return;
+    if (_reduceMotion == true || widget.pauseArrival) return;
     _arrivalTimer = Timer(widget.arrivalDelay, () {
       _arrivalTimer = null;
       if (!mounted) return;
-      // A pending verification disables input without interrupting the wave.
       if (widget.repeatArrival) {
         _arrival.repeat();
       } else {
@@ -167,7 +169,7 @@ class _VerificationCodeFieldState extends State<VerificationCodeField>
                     ),
                     child: Semantics(
                       label: '인증번호',
-                      hint: '6자리 숫자를 입력하세요.',
+                      hint: '6자리 숫자를 입력해 주세요.',
                       child: TextField(
                         controller: widget.controller,
                         focusNode: _focusNode,

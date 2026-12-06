@@ -27,13 +27,15 @@ class Onboarding extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Image.asset(
-                            'assets/images/onboarding-img.png',
-                            height: (constraints.maxHeight * .28).clamp(
-                              140,
-                              240,
+                          ExcludeSemantics(
+                            child: Image.asset(
+                              'assets/images/onboarding-img.png',
+                              height: (constraints.maxHeight * .28).clamp(
+                                140,
+                                240,
+                              ),
+                              fit: BoxFit.contain,
                             ),
-                            fit: BoxFit.contain,
                           ),
                           const SizedBox(height: 24),
                           const Text(
@@ -60,6 +62,12 @@ class Onboarding extends StatelessWidget {
                       ),
                       const Spacer(),
                       const SizedBox(height: 24),
+                      const Text(
+                        '로그인 없이도 바로 시작할 수 있어요.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
                       FilledButton(
                         onPressed: () => Navigator.push(
                           context,
