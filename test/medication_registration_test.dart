@@ -15,6 +15,7 @@ import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/services/api/public_api_cache.dart';
 import 'package:pillnote/services/dose_reminder_service.dart';
 import 'package:pillnote/services/session_store.dart';
+import 'package:pillnote/widgets/app_ui.dart' show PillHeader;
 import 'package:pillnote/widgets/medication_reminder_status.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -133,6 +134,64 @@ void main() {
       expect(find.text('제공된 효능 안내'), findsOneWidget);
       expect(find.text('내가 정한 이름'), findsOneWidget);
       expect(find.text('이 약 선택 · 일정 설정'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'selectable medication info scrolls behind its button and into schedule',
+    (tester) async {
+      await prepare();
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = ApiClient(
+        baseUrl: 'https://api.pillnote.test',
+        sessionStore: SessionStore.inMemory(),
+        cache: PublicApiCache.inMemory(),
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'data': {
+                'itemSeq': '123',
+                'name': '테스트약',
+                'identification': {'printBack': '마지막 식별 정보'},
+                'consumerInfo': {
+                  'efficacy': List.filled(20, '제공된 효능 안내').join('\n'),
+                },
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Pillinfo(pillSEQ: '123', isLocal: false, apiClient: api),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final view = find.byType(CustomScrollView);
+      final button = find.widgetWithText(FilledButton, '이 약 선택 · 일정 설정');
+      final buttonBounds = tester.getRect(button);
+      expect(tester.getRect(view).bottom, greaterThan(buttonBounds.bottom));
+
+      final lastDetail = find.text('마지막 식별 정보');
+      await tester.scrollUntilVisible(lastDetail, 200);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(lastDetail).bottom, lessThan(buttonBounds.top));
+      expect(tester.getRect(button), buttonBounds);
+
+      await tap(tester, '이 약 선택 · 일정 설정');
+      expect(find.text('복용 시간 설정'), findsOneWidget);
+      expect(find.textContaining('복용 시간을 정하면'), findsNothing);
+      expect(
+        tester.widget<PillHeader>(find.byType(PillHeader)).fullWidthImage,
+        true,
+      );
+      expect(find.text('시간 추가'), findsOneWidget);
     },
   );
 

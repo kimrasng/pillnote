@@ -23,6 +23,7 @@ class PageScrollView extends StatefulWidget {
     this.children = const [],
     this.sliver,
     this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 24),
+    this.scrollBehindBottomBar = false,
     this.controller,
     this.physics,
   });
@@ -41,6 +42,9 @@ class PageScrollView extends StatefulWidget {
   final List<Widget> children;
   final Widget? sliver;
   final EdgeInsetsGeometry padding;
+
+  /// With [Scaffold.extendBody], keeps the bottom bar inset in the scroll content.
+  final bool scrollBehindBottomBar;
   final ScrollController? controller;
   final ScrollPhysics? physics;
 
@@ -125,6 +129,11 @@ class _PageScrollViewState extends State<PageScrollView> {
   @override
   Widget build(BuildContext context) {
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final contentPadding = widget.scrollBehindBottomBar
+        ? widget.padding.add(
+            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          )
+        : widget.padding;
     final leading = widget.showBackButton && Navigator.canPop(context)
         ? IconButton(
             tooltip: '뒤로',
@@ -138,6 +147,7 @@ class _PageScrollViewState extends State<PageScrollView> {
           )
         : null;
     return SafeArea(
+      bottom: !widget.scrollBehindBottomBar,
       maintainBottomViewPadding: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -162,7 +172,7 @@ class _PageScrollViewState extends State<PageScrollView> {
             slivers: [
               SliverPersistentHeader(pinned: true, delegate: heading),
               SliverPadding(
-                padding: widget.padding,
+                padding: contentPadding,
                 sliver:
                     widget.sliver ?? SliverList.list(children: widget.children),
               ),

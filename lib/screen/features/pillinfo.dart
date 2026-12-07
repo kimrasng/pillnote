@@ -117,8 +117,15 @@ class _PillinfoState extends State<Pillinfo> {
       'PRINT_FRONT',
       'PRINT_BACK',
     ].any((key) => '${pill?[key] ?? ''}'.trim().isNotEmpty);
+    final showSelectAction =
+        !widget.isLocal &&
+        widget.canSelect &&
+        pill != null &&
+        !_loading &&
+        _error == null;
     return Scaffold(
       resizeToAvoidBottomInset: false,
+      extendBody: showSelectAction,
       appBar: _loading || pill == null || _error != null
           ? AppBar(title: const Text('약 정보'))
           : null,
@@ -138,6 +145,7 @@ class _PillinfoState extends State<Pillinfo> {
               title: '약 정보',
               compactHeading: true,
               showBackButton: true,
+              scrollBehindBottomBar: showSelectAction,
               children: [
                 PillHeader(
                   pill,
@@ -183,12 +191,7 @@ class _PillinfoState extends State<Pillinfo> {
                 ],
               ],
             ),
-      bottomNavigationBar:
-          !widget.isLocal &&
-              widget.canSelect &&
-              pill != null &&
-              !_loading &&
-              _error == null
+      bottomNavigationBar: showSelectAction
           ? BottomAction(label: '이 약 선택 · 일정 설정', onPressed: _register)
           : null,
     );

@@ -341,16 +341,18 @@ class _MedicationFormState extends State<MedicationForm> {
               controller: _scroll,
               title: widget.editing ? '약 · 일정 수정' : '복용 시간 설정',
               compactHeading: true,
-              subtitle: widget.editing
-                  ? '내 생활에 맞게 복용 일정을 바꿔요.'
-                  : '2단계 · 복용 시간을 정하면 약 등록이 끝나요.',
+              subtitle: widget.editing ? '내 생활에 맞게 복용 일정을 바꿔요.' : null,
               showBackButton: true,
               children: [
                 if (_fromCatalogue)
-                  _pillSummary({...?widget.pill, 'ITEM_NAME': _name.text})
+                  PillHeader({
+                    ...?widget.pill,
+                    'ITEM_NAME': _name.text,
+                    'strength': _strength.text,
+                  }, fullWidthImage: true)
                 else
                   _nameField(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 CheckboxListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
@@ -380,7 +382,7 @@ class _MedicationFormState extends State<MedicationForm> {
                     compactPeriod: true,
                     onUnitChanged: (value) => setState(() => _unit = value),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   MedicationReminderStatus(service: widget.reminderService),
                 ] else
                   const Padding(
@@ -390,7 +392,7 @@ class _MedicationFormState extends State<MedicationForm> {
                       style: TextStyle(color: muted, height: 1.5),
                     ),
                   ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
