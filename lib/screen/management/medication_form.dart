@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/services/dose_reminder_service.dart';
@@ -236,38 +237,41 @@ class _MedicationFormState extends State<MedicationForm> {
     }
   }
 
-  Widget _pillSummary(Map<String, dynamic> pill) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      PillAvatar(pill, size: 48),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            KoreanText(
-              Medication.name(pill),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-            if ('${pill['strength'] ?? ''}'.trim().isNotEmpty) ...[
-              const SizedBox(height: 4),
-              KoreanText(
-                '${pill['strength']}',
-                style: const TextStyle(color: muted),
-              ),
+  Widget _pillSummary(Map<String, dynamic> pill, {bool scrollName = false}) {
+    final name = Medication.name(pill);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PillAvatar(pill, size: 48),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (scrollName)
+                _SchedulePillName(name)
+              else
+                KoreanText(name, style: _pillSummaryNameStyle),
+              if ('${pill['strength'] ?? ''}'.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                KoreanText(
+                  '${pill['strength']}',
+                  style: const TextStyle(color: muted),
+                ),
+              ],
+              if ('${pill['ENTP_NAME'] ?? ''}'.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                KoreanText(
+                  '${pill['ENTP_NAME']}',
+                  style: const TextStyle(color: muted),
+                ),
+              ],
             ],
-            if ('${pill['ENTP_NAME'] ?? ''}'.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              KoreanText(
-                '${pill['ENTP_NAME']}',
-                style: const TextStyle(color: muted),
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _nameField() => TextFormField(
     key: _nameKey,
@@ -445,7 +449,7 @@ class _MedicationFormState extends State<MedicationForm> {
       'strength': _strength.text,
     };
     return compact
-        ? _pillSummary(pill)
+        ? _pillSummary(pill, scrollName: true)
         : PillHeader(pill, fullWidthImage: true);
   }
 
@@ -521,4 +525,126 @@ class _MedicationFormState extends State<MedicationForm> {
       ),
     );
   }
+}
+
+const _pillSummaryNameStyle = TextStyle(
+  fontSize: 20,
+  fontWeight: FontWeight.w600,
+);
+
+class _SchedulePillName extends StatelessWidget {
+  const _SchedulePillName(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = name.replaceAll(RegExp(r'[\r\n\u2028\u2029]+'), ' ');
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    var style = DefaultTextStyle.of(context).style.merge(_pillSummaryNameStyle);
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.copyWith(fontWeight: FontWeight.bold);
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: locale,
+      maxLines: 1,
+    )..layout();
+    final textWidth = painter.width;
+    painter.dispose();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final distance = textWidth - constraints.maxWidth;
+        final label = Text(
+          text,
+          style: _pillSummaryNameStyle,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+        );
+        if (distance <= 0) return label;
+        if (MediaQuery.disableAnimationsOf(context)) {
+          return Tooltip(
+            message: text,
+            excludeFromSemantics: true,
+            child: label,
+          );
+        }
+
+        final offset = direction == TextDirection.ltr ? -distance : distance;
+        return Semantics(
+          label: text,
+          excludeSemantics: true,
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: AlignmentDirectional.centerStart,
+              fit: OverflowBoxFit.deferToChild,
+              maxWidth: double.infinity,
+              child: _ScrollingPillName(
+                key: ValueKey((text, offset)),
+                offset: offset,
+                child: label,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ScrollingPillName extends StatefulWidget {
+  const _ScrollingPillName({
+    super.key,
+    required this.offset,
+    required this.child,
+  });
+
+  final double offset;
+  final Widget child;
+
+  @override
+  State<_ScrollingPillName> createState() => _ScrollingPillNameState();
+}
+
+class _ScrollingPillNameState extends State<_ScrollingPillName>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _offset;
+
+  @override
+  void initState() {
+    super.initState();
+    const pixelsPerSecond = 24;
+    const pauseMillis = 800;
+    final travelMillis = (widget.offset.abs() * 1000 / pixelsPerSecond).ceil();
+    final duration = travelMillis + 2 * pauseMillis;
+    final pauseFraction = pauseMillis / duration;
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: duration),
+    );
+    _offset = _controller
+        .drive(CurveTween(curve: Interval(pauseFraction, 1 - pauseFraction)))
+        .drive(Tween<double>(begin: 0, end: widget.offset));
+    _controller.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _offset,
+    child: widget.child,
+    builder: (context, child) =>
+        Transform.translate(offset: Offset(_offset.value, 0), child: child),
+  );
 }

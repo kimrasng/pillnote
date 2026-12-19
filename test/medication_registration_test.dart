@@ -208,6 +208,36 @@ void main() {
   );
 
   testWidgets(
+    'a long schedule medicine name scrolls horizontally on one line',
+    (tester) async {
+      await prepare();
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const name = '이름이 아주 긴 약물 500mg 서방형 캡슐';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MedicationForm(pill: {'ITEM_SEQ': '123', 'ITEM_NAME': name}),
+        ),
+      );
+
+      final label = find.text(name);
+      expect(tester.widget<Text>(label).maxLines, 1);
+      final initialPosition = tester.getTopLeft(label);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getTopLeft(label), initialPosition);
+
+      await tester.pump(const Duration(seconds: 1));
+      final movedPosition = tester.getTopLeft(label);
+      expect(movedPosition.dx, lessThan(initialPosition.dx));
+      expect(movedPosition.dy, initialPosition.dy);
+      expect(find.text('시간 추가').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'large text keeps the schedule and completion usable on a small screen',
     (tester) async {
       await prepare();
@@ -215,18 +245,20 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      const name = '이름이 아주 긴 약물 500mg 캡슐';
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(2)),
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(2),
+              disableAnimations: true,
+            ),
             child: child!,
           ),
           home: MedicationForm(
             pill: const {
               'ITEM_SEQ': '123',
-              'ITEM_NAME': '이름이 아주 긴 약물 500mg 캡슐',
+              'ITEM_NAME': name,
               'times': ['18:00'],
               'startDate': '2026-10-08',
             },
@@ -235,6 +267,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byTooltip(name), findsOneWidget);
+      final label = tester.widget<Text>(find.text(name));
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
       await tap(tester, '등록하기');
       await tap(tester, '이 약의 알림이 예약됐어요');
       expect(find.text('완료').hitTestable(), findsOneWidget);
