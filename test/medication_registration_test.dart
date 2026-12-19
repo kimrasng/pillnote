@@ -168,11 +168,16 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
           home: Pillinfo(pillSEQ: '123', isLocal: false, apiClient: api),
         ),
       );
       await tester.pumpAndSettle();
 
+      expect(
+        tester.widget<PillHeader>(find.byType(PillHeader)).fullWidthImage,
+        true,
+      );
       final view = find.byType(CustomScrollView);
       final button = find.widgetWithText(FilledButton, '이 약 선택 · 일정 설정');
       final buttonBounds = tester.getRect(button);
@@ -187,11 +192,18 @@ void main() {
       await tap(tester, '이 약 선택 · 일정 설정');
       expect(find.text('복용 시간 설정'), findsOneWidget);
       expect(find.textContaining('복용 시간을 정하면'), findsNothing);
-      expect(
-        tester.widget<PillHeader>(find.byType(PillHeader)).fullWidthImage,
-        true,
-      );
-      expect(find.text('시간 추가'), findsOneWidget);
+      expect(find.byType(PillHeader), findsNothing);
+      expect(find.text('테스트약').hitTestable(), findsOneWidget);
+      expect(find.text('시간 추가').hitTestable(), findsOneWidget);
+      final register = find.widgetWithText(FilledButton, '등록하기');
+      expect(tester.widget<FilledButton>(register).onPressed, isNull);
+      await tap(tester, '시간 추가');
+      await tap(tester, '취소');
+      expect(tester.widget<FilledButton>(register).onPressed, isNull);
+      await tap(tester, '시간 추가');
+      await tap(tester, '확인');
+      expect(find.text('08:00'), findsOneWidget);
+      expect(tester.widget<FilledButton>(register).onPressed, isNotNull);
     },
   );
 
@@ -302,8 +314,13 @@ void main() {
       expect(find.byType(MedicationForm), findsOneWidget);
       expect(find.widgetWithText(TextFormField, '약 이름'), findsNothing);
       await tap(tester, '나중에 시간 설정');
-      await tap(tester, '등록하기');
+      expect(Controller.getPills(), isEmpty);
+      await tap(tester, '복용 시간 정하기');
+      expect(find.text('시간 추가').hitTestable(), findsOneWidget);
+      await tap(tester, '나중에 시간 설정');
+      await tap(tester, '약만 등록하기');
       expect(Controller.getPills().single['ITEM_SEQ'], '123');
+      expect(Controller.getPills().single['times'], isEmpty);
       await tap(tester, '다른 약 추가');
       expect(find.byType(MedicationForm), findsNothing);
       expect(find.byType(Pillinfo), findsNothing);

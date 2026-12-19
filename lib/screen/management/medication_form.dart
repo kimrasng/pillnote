@@ -249,9 +249,16 @@ class _MedicationFormState extends State<MedicationForm> {
               Medication.name(pill),
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
+            if ('${pill['strength'] ?? ''}'.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              KoreanText(
+                '${pill['strength']}',
+                style: const TextStyle(color: muted),
+              ),
+            ],
             if ('${pill['ENTP_NAME'] ?? ''}'.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(
+              KoreanText(
                 '${pill['ENTP_NAME']}',
                 style: const TextStyle(color: muted),
               ),
@@ -327,6 +334,8 @@ class _MedicationFormState extends State<MedicationForm> {
     if (_savedPill case final Map<String, dynamic> pill) {
       return _completion(pill);
     }
+    final registeringCataloguePill = _fromCatalogue && !widget.editing;
+    final needsTime = _scheduleEnabled && _schedule.times.isEmpty;
     return UnsavedChanges<MedicationFormResult>(
       hasChanges: () => _draft != _initialDraft,
       busy: _saving,
@@ -345,22 +354,19 @@ class _MedicationFormState extends State<MedicationForm> {
               showBackButton: true,
               children: [
                 if (_fromCatalogue)
-                  PillHeader({
-                    ...?widget.pill,
-                    'ITEM_NAME': _name.text,
-                    'strength': _strength.text,
-                  }, fullWidthImage: true)
+                  _catalogueHeader(compact: registeringCataloguePill)
                 else
                   _nameField(),
                 const SizedBox(height: 24),
-                CheckboxListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text('나중에 시간 설정'),
-                  value: !_scheduleEnabled,
-                  onChanged: (later) =>
-                      setState(() => _scheduleEnabled = later != true),
-                ),
+                if (!registeringCataloguePill)
+                  CheckboxListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text('나중에 시간 설정'),
+                    value: !_scheduleEnabled,
+                    onChanged: (later) =>
+                        setState(() => _scheduleEnabled = later != true),
+                  ),
                 if (_scheduleEnabled) ...[
                   if (_copySources.isNotEmpty)
                     Align(
@@ -382,8 +388,10 @@ class _MedicationFormState extends State<MedicationForm> {
                     compactPeriod: true,
                     onUnitChanged: (value) => setState(() => _unit = value),
                   ),
-                  const SizedBox(height: 24),
-                  MedicationReminderStatus(service: widget.reminderService),
+                  if (!registeringCataloguePill || !needsTime) ...[
+                    const SizedBox(height: 24),
+                    MedicationReminderStatus(service: widget.reminderService),
+                  ],
                 ] else
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
@@ -410,13 +418,35 @@ class _MedicationFormState extends State<MedicationForm> {
             ),
           ),
         ),
-        bottomNavigationBar: BottomAction(
-          label: widget.editing ? '변경 사항 저장' : '등록하기',
-          onPressed: _save,
+        bottomNavigationBar: BottomActionBar(
+          label: widget.editing
+              ? '변경 사항 저장'
+              : registeringCataloguePill && !_scheduleEnabled
+              ? '약만 등록하기'
+              : '등록하기',
+          onPressed: registeringCataloguePill && needsTime ? null : _save,
+          secondaryLabel: registeringCataloguePill
+              ? (_scheduleEnabled ? '나중에 시간 설정' : '복용 시간 정하기')
+              : null,
+          onSecondary: () => setState(() {
+            _scheduleEnabled = !_scheduleEnabled;
+            _timeError = null;
+          }),
           busy: _saving,
         ),
       ),
     );
+  }
+
+  Widget _catalogueHeader({required bool compact}) {
+    final pill = {
+      ...?widget.pill,
+      'ITEM_NAME': _name.text,
+      'strength': _strength.text,
+    };
+    return compact
+        ? _pillSummary(pill)
+        : PillHeader(pill, fullWidthImage: true);
   }
 
   Future<void> _editSavedSchedule() async {
