@@ -261,22 +261,29 @@ void main() {
   );
 
   testWidgets(
-    'search selects a medicine directly and repeat registration clears search',
+    'search opens medicine details and repeat registration clears search',
     (tester) async {
       await prepare();
-      var detailRequests = 0;
+      const medicine = {
+        'itemSeq': '123',
+        'name': '검색 테스트약',
+        'manufacturer': '테스트 제약',
+      };
       final api = ApiClient(
         baseUrl: 'https://api.pillnote.test',
         sessionStore: SessionStore.inMemory(),
         cache: PublicApiCache.inMemory(),
         client: MockClient((request) async {
-          if (request.url.path != '/v1/drugs/search') detailRequests++;
+          final data = switch (request.url.path) {
+            '/v1/drugs/search' => [medicine],
+            '/v1/drugs/123' => {
+              ...medicine,
+              'consumerInfo': {'efficacy': '검색 테스트약 효능 안내'},
+            },
+            _ => throw StateError('Unexpected request: ${request.url}'),
+          };
           return http.Response(
-            jsonEncode({
-              'data': [
-                {'itemSeq': '123', 'name': '검색 테스트약', 'manufacturer': '테스트 제약'},
-              ],
-            }),
+            jsonEncode({'data': data}),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
@@ -286,17 +293,20 @@ void main() {
       await tester.enterText(find.byType(TextField), '테스트');
       await tester.pump(const Duration(milliseconds: 450));
       await tester.pumpAndSettle();
-      expect(find.text('약 정보 보기'), findsOneWidget);
+      expect(find.text('약 정보 보기'), findsNothing);
       await tap(tester, '검색 테스트약');
+      expect(find.byType(Pillinfo), findsOneWidget);
+      expect(find.text('검색 테스트약 효능 안내'), findsOneWidget);
+      expect(find.byType(MedicationForm), findsNothing);
+      await tap(tester, '이 약 선택 · 일정 설정');
       expect(find.byType(MedicationForm), findsOneWidget);
-      expect(find.byType(Pillinfo), findsNothing);
-      expect(detailRequests, 0);
       expect(find.widgetWithText(TextFormField, '약 이름'), findsNothing);
       await tap(tester, '나중에 시간 설정');
       await tap(tester, '등록하기');
       expect(Controller.getPills().single['ITEM_SEQ'], '123');
       await tap(tester, '다른 약 추가');
       expect(find.byType(MedicationForm), findsNothing);
+      expect(find.byType(Pillinfo), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty,

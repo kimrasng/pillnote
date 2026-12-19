@@ -66,11 +66,10 @@ void main() {
       await _wait(tester, () => find.text('검색 결과가 없어요').evaluate().isNotEmpty);
       await tester.enterText(find.byType(TextField), 'E2E');
       await _wait(tester, () => find.text('E2E 검색약').evaluate().isNotEmpty);
-      await _tap(tester, find.text('약 정보 보기'));
+      await _tap(tester, find.text('E2E 검색약'));
       await _wait(tester, () => find.text('E2E 효능 안내').evaluate().isNotEmpty);
       expect(find.text('E2E 복용 안내'), findsOneWidget);
-      await _tap(tester, find.byTooltip('뒤로'));
-      await _tap(tester, find.text('E2E 검색약'));
+      await _tap(tester, find.text('이 약 선택 · 일정 설정'));
       await _tap(tester, find.text('시간 추가'));
       await _tap(tester, find.text('확인'));
       await _tap(tester, find.text('등록하기'));

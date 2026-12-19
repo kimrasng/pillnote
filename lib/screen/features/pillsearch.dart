@@ -157,32 +157,18 @@ class _PillsearchState extends State<Pillsearch> {
               separatorBuilder: (_, _) => const Divider(),
               itemBuilder: (_, index) {
                 final pill = _results[index];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ListRow(
-                      leading: PillAvatar(pill),
-                      title: Medication.name(pill),
-                      subtitle: '${pill['ENTP_NAME'] ?? ''}',
-                      divider: false,
-                      onTap: () => _open(MedicationForm(pill: pill)),
+                return ListRow(
+                  leading: PillAvatar(pill),
+                  title: Medication.name(pill),
+                  subtitle: '${pill['ENTP_NAME'] ?? ''}',
+                  divider: false,
+                  onTap: () => _open(
+                    Pillinfo(
+                      pillSEQ: '${pill['ITEM_SEQ']}',
+                      isLocal: false,
+                      apiClient: widget.apiClient,
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () => _open(
-                          Pillinfo(
-                            pillSEQ: '${pill['ITEM_SEQ']}',
-                            isLocal: false,
-                            canSelect: true,
-                            apiClient: widget.apiClient,
-                          ),
-                        ),
-                        icon: const Icon(Icons.info_outline, size: 18),
-                        label: const Text('약 정보 보기'),
-                      ),
-                    ),
-                  ],
+                  ),
                 );
               },
             ),
