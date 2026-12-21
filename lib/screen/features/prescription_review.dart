@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/repositories/medication_repository.dart';
+import 'package:pillnote/screen/features/pillinfo.dart';
 import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/services/prescription_ocr_service.dart';
 import 'package:pillnote/widgets/app_ui.dart';
@@ -123,9 +124,8 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         _groupOverride = null;
         _groupName.text = '${now.month}월 ${now.day}일 처방약';
         _period.start = DateUtils.dateOnly(now);
-        _period.end = maxDays == 0
-            ? null
-            : DateTime(now.year, now.month, now.day + maxDays - 1);
+        final duration = maxDays > 0 ? maxDays : 3;
+        _period.end = DateTime(now.year, now.month, now.day + duration - 1);
         _dirty = false;
       });
     } on PlatformException catch (error) {
@@ -214,35 +214,28 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _saving = true);
     try {
-      final result =
-          await (widget.repository ?? AppServices.instance.medications)
-              .addPillsBatch(
-                pills: [
-                  for (final item in selected)
-                    BatchPillInput(
-                      pill: {
-                        ...item.drug,
-                        'strength': item.scan.parsed.strength ?? '',
-                        'unit': item.unit,
-                        'startDate': start,
-                        'endDate': end,
-                        'times': commonTimes ? <String>[] : item.schedule.times,
-                        'dosage': item.schedule.dosage,
-                      },
-                      stock: item.trackStock ? item.stockValue : null,
-                    ),
-                ],
-                group: _asGroup
-                    ? BatchGroupInput(
-                        name: groupName,
-                        startDate: commonTimes ? start : null,
-                        endDate: commonTimes ? end : null,
-                        times: commonTimes
-                            ? selected.first.schedule.times
-                            : const [],
-                      )
-                    : null,
-              );
+      final repository = widget.repository ?? AppServices.instance.medications;
+      final dataGeneration = repository.dataGeneration;
+      final pills = await Future.wait([
+        for (final item in selected)
+          _batchInput(item, start: start, end: end, commonTimes: commonTimes),
+      ]);
+      if (!mounted) return;
+      if (repository.dataGeneration != dataGeneration) {
+        _message('계정이 바뀌었어요. 약을 다시 등록해 주세요.');
+        return;
+      }
+      final result = await repository.addPillsBatch(
+        pills: pills,
+        group: _asGroup
+            ? BatchGroupInput(
+                name: groupName,
+                startDate: commonTimes ? start : null,
+                endDate: commonTimes ? end : null,
+                times: commonTimes ? selected.first.schedule.times : const [],
+              )
+            : null,
+      );
       if (!mounted) return;
       if (result.pillIds.isEmpty) {
         _message('계정이 바뀌었어요. 약을 다시 등록해 주세요.');
@@ -255,6 +248,27 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<BatchPillInput> _batchInput(
+    _ReviewItem item, {
+    required String start,
+    required String? end,
+    required bool commonTimes,
+  }) async {
+    final drug = await widget.service.enrichDrug(item.drug);
+    return BatchPillInput(
+      pill: {
+        ...drug,
+        'strength': item.scan.parsed.strength ?? '',
+        'unit': item.unit,
+        'startDate': start,
+        'endDate': end,
+        'times': commonTimes ? <String>[] : item.schedule.times,
+        'dosage': item.schedule.dosage,
+      },
+      stock: item.trackStock ? item.stockValue : null,
+    );
   }
 
   @override
@@ -346,6 +360,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         draft: _period,
         showTimes: false,
         showDosage: false,
+        preferEndDate: true,
         onChanged: _edit,
       ),
       const Divider(),
@@ -380,6 +395,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         ? ('후보 확인 필요', Colors.brown)
         : ('직접 입력 등록', muted);
     final days = item.scan.parsed.days;
+    final manufacturer = '${item.drug['ENTP_NAME'] ?? ''}'.trim();
     return SoftPanel(
       key: ObjectKey(item),
       child: Column(
@@ -398,9 +414,20 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
                   contentPadding: EdgeInsets.zero,
                   leading: PillAvatar(item.drug, size: 36),
                   title: KoreanText(Medication.name(item.drug)),
-                  subtitle: KoreanText(
-                    status,
-                    style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      KoreanText(
+                        status,
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (item.catalogued && manufacturer.isNotEmpty)
+                        KoreanText(manufacturer),
+                    ],
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _chooseDrug(item),
@@ -408,6 +435,22 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
               ),
             ],
           ),
+          if (item.catalogued)
+            TextButton.icon(
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => Pillinfo(
+                    pillSEQ: '${item.drug['ITEM_SEQ']}',
+                    isLocal: false,
+                    canSelect: false,
+                    apiClient: widget.service.apiClient,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.info_outline, size: 18),
+              label: const Text('약 정보 보기'),
+            ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             shape: const Border(),
@@ -520,6 +563,7 @@ class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
   List<Map<String, dynamic>>? _results;
   String? _error;
   bool _loading = false;
+  bool _choosing = false;
   int _request = 0;
 
   @override
@@ -530,7 +574,7 @@ class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
 
   Future<void> _search() async {
     final input = _name.text.trim();
-    if (input.length < 2) return;
+    if (_choosing || input.length < 2) return;
     final request = ++_request;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -546,6 +590,35 @@ class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _choose(Map<String, dynamic> option) async {
+    if (_choosing) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _choosing = true);
+    final drug = await widget.service.enrichDrug(option);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, drug);
+    }
+  }
+
+  Future<void> _viewOption(Map<String, dynamic> option, String itemSeq) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final drug = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Pillinfo(
+          pillSEQ: itemSeq,
+          isLocal: false,
+          returnSelectedPill: true,
+          selectLabel: '이 약으로 선택',
+          apiClient: widget.service.apiClient,
+        ),
+      ),
+    );
+    if (drug != null && mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, {...option, ...drug});
     }
   }
 
@@ -565,6 +638,7 @@ class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
             const SectionLabel('약 정보 확인'),
             TextField(
               controller: _name,
+              enabled: !_choosing,
               decoration: const InputDecoration(labelText: '약 이름'),
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _search(),
@@ -579,13 +653,14 @@ class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
               spacing: 8,
               children: [
                 TextButton(
-                  onPressed: _loading || _name.text.trim().length < 2
+                  onPressed:
+                      _choosing || _loading || _name.text.trim().length < 2
                       ? null
                       : _search,
                   child: const Text('식약처에서 검색'),
                 ),
                 TextButton(
-                  onPressed: _name.text.trim().isEmpty
+                  onPressed: _choosing || _name.text.trim().isEmpty
                       ? null
                       : () => Navigator.pop(context, {
                           'ITEM_NAME': _name.text.trim(),
@@ -594,22 +669,33 @@ class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
                 ),
               ],
             ),
-            if (_loading) const LinearProgressIndicator(),
+            if (_loading || _choosing) const LinearProgressIndicator(),
             if (_error case final error?) InlineError(error),
             if (options.isNotEmpty)
               SectionLabel(_results == null ? '매칭 후보' : '검색 결과'),
             if (_results?.isEmpty == true) const KoreanText('검색 결과가 없어요.'),
-            for (final option in options)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: PillAvatar(option, size: 32),
-                title: KoreanText(Medication.name(option)),
-                subtitle: KoreanText('${option['ENTP_NAME'] ?? ''}'),
-                onTap: () => Navigator.pop(context, option),
-              ),
+            for (final option in options) _optionTile(option),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _optionTile(Map<String, dynamic> option) {
+    final itemSeq = '${option['ITEM_SEQ'] ?? ''}'.trim();
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: PillAvatar(option, size: 32),
+      title: KoreanText(Medication.name(option)),
+      subtitle: KoreanText('${option['ENTP_NAME'] ?? ''}'),
+      onTap: _choosing ? null : () => _choose(option),
+      trailing: itemSeq.isEmpty
+          ? null
+          : IconButton(
+              tooltip: '약 정보 보기',
+              icon: const Icon(Icons.info_outline),
+              onPressed: _choosing ? null : () => _viewOption(option, itemSeq),
+            ),
     );
   }
 }

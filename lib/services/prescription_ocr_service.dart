@@ -79,6 +79,8 @@ class PrescriptionScanService {
   final PrescriptionImagePicker _picker;
   final PrescriptionParser _parser;
 
+  ApiClient get apiClient => _api;
+
   static bool get supportsNativeOcr =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -104,10 +106,54 @@ class PrescriptionScanService {
         ),
     ];
     final matches = await _match(queries);
-    return [
+    return Future.wait([
       for (final (index, item) in parsed.items.indexed)
-        PrescriptionScanItem(item, matches[index]),
-    ];
+        _enrichMatch(item, matches[index]),
+    ]);
+  }
+
+  Future<PrescriptionScanItem> _enrichMatch(
+    ParsedPrescriptionItem item,
+    DrugMatchResult match,
+  ) async {
+    final bestMatch = match.bestMatch;
+    if (match.status != DrugMatchStatus.matched || bestMatch == null) {
+      return PrescriptionScanItem(item, match);
+    }
+    return PrescriptionScanItem(
+      item,
+      DrugMatchResult(
+        status: match.status,
+        bestMatch: await fetchDrugDetail(bestMatch),
+        candidates: match.candidates,
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> fetchDrugDetail(
+    Map<String, dynamic> drug,
+  ) async {
+    final itemSeq = '${drug['ITEM_SEQ'] ?? ''}'.trim();
+    if (itemSeq.isEmpty) return drug;
+    try {
+      final detail = await _api.drugDetail(itemSeq);
+      return {
+        ...drug,
+        for (final entry in detail.entries)
+          if (entry.value != null) entry.key: entry.value,
+        'ITEM_SEQ': itemSeq,
+      };
+    } catch (_) {
+      // Catalog guidance is optional. Keep the recognized drug offline.
+      return drug;
+    }
+  }
+
+  Future<Map<String, dynamic>> enrichDrug(Map<String, dynamic> drug) async {
+    final consumerInfo = drug['consumerInfo'];
+    return consumerInfo is Map && consumerInfo.isNotEmpty
+        ? drug
+        : fetchDrugDetail(drug);
   }
 
   Future<List<DrugMatchResult>> _match(List<DrugMatchQuery> queries) async {

@@ -44,6 +44,8 @@ class MedicationRepository {
   final DateTime Function() _now;
   Future<void> _pendingBatchWrites = Future.value();
 
+  int get dataGeneration => _store.dataGeneration;
+
   List<Map<String, dynamic>> getPills() => _store.readPills();
 
   List<Map<String, dynamic>> getGroups() =>

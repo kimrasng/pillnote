@@ -31,6 +31,7 @@ class ScheduleFields extends StatefulWidget {
     this.showPeriod = true,
     this.unit = '정',
     this.compactPeriod = false,
+    this.preferEndDate = false,
     this.onUnitChanged,
     this.onChanged,
     this.timeError,
@@ -43,6 +44,7 @@ class ScheduleFields extends StatefulWidget {
   final bool showTimes, showPeriod;
   final String unit;
   final bool compactPeriod;
+  final bool preferEndDate;
   final ValueChanged<String>? onUnitChanged;
   final VoidCallback? onChanged;
   @override
@@ -220,23 +222,44 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
       trailing: const Icon(Icons.calendar_today_outlined, size: 20),
       onTap: () => _pickDate(false),
     ),
-    SettingSwitch(
-      title: '종료일 없이 계속 복용',
-      value: draft.end == null,
-      onChanged: (ongoing) {
-        setState(
-          () => draft.end = ongoing ? null : DateUtils.dateOnly(draft.start),
-        );
-        widget.onChanged?.call();
-      },
-    ),
-    if (draft.end != null)
+    if (!widget.preferEndDate)
+      SettingSwitch(
+        title: '종료일 없이 계속 복용',
+        value: draft.end == null,
+        onChanged: (ongoing) {
+          setState(
+            () => draft.end = ongoing ? null : DateUtils.dateOnly(draft.start),
+          );
+          widget.onChanged?.call();
+        },
+      ),
+    if (widget.preferEndDate || draft.end != null)
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('종료일'),
-        subtitle: Text(medicationDateLabel(Medication.dateKey(draft.end!))),
+        subtitle: Text(
+          draft.end == null
+              ? '종료일 없이 계속 복용'
+              : medicationDateLabel(Medication.dateKey(draft.end!)),
+        ),
         trailing: const Icon(Icons.calendar_today_outlined, size: 20),
         onTap: () => _pickDate(true),
+      ),
+    if (widget.preferEndDate)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: draft.end == null
+            ? TextButton(
+                onPressed: () => _pickDate(true),
+                child: const Text('복용 종료일 선택'),
+              )
+            : TextButton(
+                onPressed: () {
+                  setState(() => draft.end = null);
+                  widget.onChanged?.call();
+                },
+                child: const Text('종료일 없이 계속 복용'),
+              ),
       ),
   ];
 }

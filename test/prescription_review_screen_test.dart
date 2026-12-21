@@ -11,6 +11,7 @@ import 'package:pillnote/data/local_medication_store.dart';
 import 'package:pillnote/domain/dose_schedule.dart';
 import 'package:pillnote/domain/prescription_parser.dart';
 import 'package:pillnote/repositories/medication_repository.dart';
+import 'package:pillnote/screen/features/pillinfo.dart';
 import 'package:pillnote/screen/features/pillsearch.dart';
 import 'package:pillnote/screen/features/prescription_review.dart';
 import 'package:pillnote/services/api/public_api_cache.dart';
@@ -18,9 +19,17 @@ import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/services/dose_reminder_service.dart';
 import 'package:pillnote/services/prescription_ocr_service.dart';
 import 'package:pillnote/services/session_store.dart';
+import 'package:pillnote/widgets/app_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _path = '/fake/prescription.jpg';
+const _consumerInfo = {
+  'efficacy': '해열 및 진통',
+  'usage': '물과 함께 복용',
+  'precautions': '복용 전 전문가와 상의',
+  'sideEffects': '발진이 나타날 수 있음',
+  'storage': '실온 보관',
+};
 
 class _Picker implements PrescriptionImagePicker {
   final sources = <PrescriptionImageSource>[];
@@ -72,10 +81,22 @@ Map<String, dynamic> _match(
   'candidates': candidates,
 };
 
+http.Response _detail(int itemSeq, String name, String manufacturer) => _json({
+  'data': {
+    'itemSeq': itemSeq,
+    'name': name,
+    'manufacturer': manufacturer,
+    'consumerInfo': _consumerInfo,
+    'identification': {'shape': '타원형', 'colorFront': '흰색'},
+  },
+});
+
 Future<void> _tap(WidgetTester tester, String text) async {
   final target = find.text(text);
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
+  if (target.hitTestable().evaluate().isEmpty) {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+  }
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -88,7 +109,7 @@ void main() {
   testWidgets(
     'search entry scans, changes candidate, excludes a drug and saves one shared schedule',
     (tester) async {
-      tester.view.physicalSize = const Size(500, 1000);
+      tester.view.physicalSize = const Size(500, 1400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -99,10 +120,24 @@ void main() {
       final store = LocalMedicationStore(await SharedPreferences.getInstance());
       final picker = _Picker();
       final ocr = Completer<List<OcrTextLine>>();
+      final detailRequests = <String>[];
       final service = PrescriptionScanService(
         picker: picker,
         gateway: _Ocr(() => ocr.future),
         api: _api((request) {
+          if (request.method == 'GET') {
+            final path = request.url.path;
+            detailRequests.add(path);
+            if (path == '/v1/drugs/3') {
+              return _detail(3, '타이레놀정500밀리그램', '제조사 C');
+            }
+            expect(path, '/v1/drugs/2');
+            if (detailRequests.where((path) => path.endsWith('/2')).length ==
+                1) {
+              return _json({}, 404);
+            }
+            return _detail(2, '제조사 B 아목시실린캡슐', '제조사 B');
+          }
           expect(request.method, 'POST');
           expect(request.url.path, '/v1/drugs/match');
           final queries = (jsonDecode(request.body) as Map)['queries'] as List;
@@ -178,8 +213,20 @@ void main() {
       expect(find.text('후보 확인 필요'), findsOneWidget);
       expect(find.text('식약처 매칭'), findsOneWidget);
       expect(find.text('직접 입력 등록'), findsOneWidget);
+      expect(detailRequests, ['/v1/drugs/3']);
+      expect(find.text('제조사 C'), findsOneWidget);
+      await _tap(tester, '약 정보 보기');
+      expect(find.byType(Pillinfo), findsOneWidget);
+      expect(find.text('이 약 선택 · 일정 설정'), findsNothing);
+      for (final guidance in _consumerInfo.values) {
+        expect(find.text(guidance), findsOneWidget);
+      }
+      expect(find.text('타원형'), findsOneWidget);
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
       await _tap(tester, '아목시실린캡슐500mg');
       await _tap(tester, '제조사 B 아목시실린캡슐');
+      expect(detailRequests, ['/v1/drugs/3', '/v1/drugs/2']);
       expect(find.text('식약처 매칭'), findsNWidgets(2));
       final exclude = find.bySemanticsLabel('소화효소정 등록 선택');
       await tester.ensureVisible(exclude);
@@ -191,6 +238,12 @@ void main() {
       final pills = store.readPills();
       final groups = store.readGroups();
       expect(pills.map((pill) => pill['ITEM_SEQ']), ['2', '3']);
+      expect(detailRequests, ['/v1/drugs/3', '/v1/drugs/2', '/v1/drugs/2']);
+      expect(pills.map((pill) => pill['consumerInfo']), [
+        _consumerInfo,
+        _consumerInfo,
+      ]);
+      expect(pills.map((pill) => pill['DRUG_SHAPE']), ['타원형', '타원형']);
       expect(pills.map((pill) => pill['stock']), [10, 5]);
       expect(pills.every((pill) => (pill['times'] as List).isEmpty), isTrue);
       expect(groups.single['times'], ['08:00', '20:00']);
@@ -203,6 +256,120 @@ void main() {
         DoseSchedule.forDate(date: start, pills: pills, groups: groups),
         hasLength(4),
       );
+    },
+  );
+
+  testWidgets('search result details can select and save the enriched drug', (
+    tester,
+  ) async {
+    final store = LocalMedicationStore(await SharedPreferences.getInstance());
+    final service = PrescriptionScanService(
+      picker: _Picker(),
+      gateway: _Ocr(() => [_line('타이레놀정 1 2 5', .2)]),
+      api: _api((request) {
+        switch (request.url.path) {
+          case '/v1/drugs/match':
+            return _json({
+              'data': [_match('타이레놀정')],
+            });
+          case '/v1/drugs/search':
+            expect(request.url.queryParameters['name'], '타이레놀정');
+            return _json({
+              'data': [
+                {'itemSeq': 3, 'name': '타이레놀정500밀리그램'},
+              ],
+            });
+          case '/v1/drugs/3':
+            expect(request.method, 'GET');
+            return _detail(3, '타이레놀정500밀리그램', '제조사 C');
+          default:
+            throw StateError('Unexpected request ${request.url}');
+        }
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PrescriptionReview(
+          service: service,
+          source: PrescriptionImageSource.gallery,
+          repository: MedicationRepository(store: store, onChanged: () {}),
+          now: () => now,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, '타이레놀정');
+    await _tap(tester, '식약처에서 검색');
+    final info = find.byTooltip('약 정보 보기');
+    await tester.ensureVisible(info);
+    await tester.tap(info);
+    await tester.pumpAndSettle();
+    expect(find.byType(Pillinfo), findsOneWidget);
+    expect(find.text('해열 및 진통'), findsOneWidget);
+    await _tap(tester, '이 약으로 선택');
+    expect(find.byType(Pillinfo), findsNothing);
+    expect(find.text('약 정보 확인'), findsNothing);
+    expect(find.text('타이레놀정500밀리그램'), findsOneWidget);
+    expect(find.text('제조사 C'), findsOneWidget);
+    await _tap(tester, '1개 약 한 번에 등록');
+    expect(store.readPills().single['consumerInfo'], _consumerInfo);
+  });
+
+  testWidgets(
+    'unknown OCR duration defaults to three days and can be cleared',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = LocalMedicationStore(await SharedPreferences.getInstance());
+      final service = PrescriptionScanService(
+        picker: _Picker(),
+        gateway: _Ocr(() => [_line('타이레놀정', .2)]),
+        api: _api((request) {
+          expect(request.url.path, '/v1/drugs/match');
+          return _json({
+            'data': [_match('타이레놀정')],
+          });
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionReview(
+            service: service,
+            source: PrescriptionImageSource.gallery,
+            repository: MedicationRepository(store: store, onChanged: () {}),
+            now: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final endTile = find.widgetWithText(ListTile, '종료일');
+      final ongoingButton = find.widgetWithText(TextButton, '종료일 없이 계속 복용');
+      expect(find.textContaining('인식된 투약 일수'), findsNothing);
+      expect(endTile, findsOneWidget);
+      expect(
+        tester.widget<ListTile>(endTile).subtitle,
+        isA<Text>().having(
+          (text) => text.data,
+          'date label',
+          medicationDateLabel('2026-12-23'),
+        ),
+      );
+      expect(ongoingButton, findsOneWidget);
+      expect(
+        tester.getTopLeft(ongoingButton).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(endTile).dy),
+      );
+      await tester.tap(ongoingButton);
+      await tester.pumpAndSettle();
+      expect(endTile, findsOneWidget);
+      expect(find.text('종료일 없이 계속 복용'), findsOneWidget);
+      await _tap(tester, '복용 종료일 선택');
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await _tap(tester, 'Cancel');
+      await _tap(tester, '1개 약 한 번에 등록');
+      expect(store.readPills().single, containsPair('endDate', null));
     },
   );
 

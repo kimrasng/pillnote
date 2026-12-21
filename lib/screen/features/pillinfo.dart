@@ -11,11 +11,15 @@ class Pillinfo extends StatefulWidget {
     required this.isLocal,
     this.canSelect = true,
     this.apiClient,
+    this.selectLabel = '이 약 선택 · 일정 설정',
+    this.returnSelectedPill = false,
   });
   final String pillSEQ;
   final bool isLocal;
   final bool canSelect;
   final ApiClient? apiClient;
+  final String selectLabel;
+  final bool returnSelectedPill;
   @override
   State<Pillinfo> createState() => _PillinfoState();
 }
@@ -97,6 +101,10 @@ class _PillinfoState extends State<Pillinfo> {
   }
 
   Future<void> _register() async {
+    if (widget.returnSelectedPill) {
+      Navigator.pop(context, _pill);
+      return;
+    }
     final result = await Navigator.push<MedicationFormResult>(
       context,
       MaterialPageRoute(builder: (_) => MedicationForm(pill: _pill)),
@@ -192,7 +200,7 @@ class _PillinfoState extends State<Pillinfo> {
               ],
             ),
       bottomNavigationBar: showSelectAction
-          ? BottomAction(label: '이 약 선택 · 일정 설정', onPressed: _register)
+          ? BottomAction(label: widget.selectLabel, onPressed: _register)
           : null,
     );
   }
