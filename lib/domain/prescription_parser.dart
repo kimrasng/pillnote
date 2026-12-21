@@ -13,6 +13,7 @@ class OcrTextLine {
   final double left, top, right, bottom;
 
   double get _height => bottom - top;
+  double get _centerX => (left + right) / 2;
   double get _centerY => (top + bottom) / 2;
 }
 
@@ -81,19 +82,54 @@ class PrescriptionParser {
   static final _metadata = RegExp(
     r'^(?:[※*\s]*)(?:처방전|교부번호|교부일자|처방일자|발행일|환자|성명|주민등록|생년월일|'
     r'의료기관|질병분류|조제\s*시\s*참고|사용기간|본인부담|합계|총액|약제비|'
-    r'조제일자|영수증|복약지도|복약안내|주의사항|효능|보관방법|주소|전화|팩스|약국명|'
-    r'대표자|사업자|보험|건강보험|연락처|총\s*투약|약품\s*코드|약봉투)'
+    r'조제일자|영수증|보관방법|주소|전화|팩스|약국명|금액|'
+    r'대표자|사업자|보험|건강보험|연락처|약품\s*코드|약봉투)'
     r'|(?:병원|의원|약국|보건소)(?:\s|$)|(?:대로|로|길)\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:번지)?(?:\s|$)'
     r'|\d[\d,]*\s*원(?:\s|$)',
   );
-  static final _frequency = RegExp(r'(?:1\s*일|하루)\s*(\d+)\s*(?:회|번)');
+  static final _guidanceLabel = RegExp(
+    r'^[\s•·※*\-\[(]*(복약\s*안내|복약\s*지도|용법|복용\s*(?:방법|안내|시간|법)|투약\s*안내)'
+    r'(?=$|[\s:\]\)\d：])\s*[\]\)]?\s*[:：]?\s*',
+  );
+  static final _color = RegExp(
+    r'흰색|백색|미황색|황색|노란색|노랑|연황색|담황색|주황색|분홍색|연분홍|담홍색|'
+    r'적색|빨간색|갈색|적갈색|황갈색|청색|파란색|하늘색|담청색|녹색|연두색|초록색|'
+    r'보라색|자주색|회색|검정|흑색|투명|무색|유백색|상부|하부|상반부|하반부',
+  );
+  static final _shape = RegExp(
+    r'원형|타원형|장방형|장타원형|삼각형|사각형|오각형|육각형|팔각형|마름모|반원형|'
+    r'방패형|물방울형|볼록|납작|분할선|할선',
+  );
+  static final _appearanceForm = RegExp(
+    r'정제|캡슐|필름코팅정|당의정|나정|알약|서방성|서방정|정(?=$|[\s.,)\]])',
+  );
+  static final _appearanceLabel = RegExp(
+    r'^[\s•·※*\-\[(]*(?:성상|모양|색상|외형|식별|표기|각인|앞면|뒷면|전면|후면|분할선|할선)',
+  );
+  static final _efficacy = RegExp(
+    r'^[\s•·※*\-\[(]*(?:효능|효과)|(?:치료|억제|조절|개선|완화|보호)제(?=$|[\s)\].,:])|'
+    r'해열|진해\s*거담제|항생제|소화제|항히스타민제|소염\s*진통제|근이완제|에\s*사용|증상\s*완화',
+  );
+  static final _caution = RegExp(r'복용\s*시|주의|졸음|음주|어지러움');
+  static final _sentence = RegExp(r'하세요|십시오|있습니다|됩니다');
+  static final _frequency = RegExp(
+    r'(?:1\s*일|하루(?:에)?|매일|일)\s*(\d+)\s*(?:회|번)|(\d+)\s*회\s*/\s*일',
+  );
   static final _dose = RegExp(
-    r'1\s*회\s*(?:당\s*)?(\d+(?:\.\d+)?)\s*(캡슐|정|포|ml|회)?',
+    r'1\s*회\s*(?:당\s*)?(\d+(?:\.\d+)?)(?![\d.]|\s*일)\s*(캡슐|정|포|ml|회)?(?:\s*씩)?'
+    r'|(\d+(?:\.\d+)?)\s*(캡슐|정|포|ml)\s*씩'
+    r'|(?:1\s*회\s*(?:당\s*)?|(?<![가-힣a-zA-Z]))반\s*정(?:\s*씩)?',
     caseSensitive: false,
   );
-  static final _duration = RegExp(r'(\d+)\s*일\s*(?:분|치|간)');
+  static final _duration = RegExp(
+    r'(?:총\s*|투약\s*일수\s*[:：]?\s*)?(\d+)\s*일\s*(?:분|치|간|복용|투약)'
+    r'|총\s*(\d+)\s*일(?!\s*\d)',
+  );
+  static final _mealAbbreviation = RegExp(r'조\s*[/·,]\s*(중\s*[/·,]\s*)?석');
   static final _direction = RegExp(
-    r'취침\s*전|자기\s*전|아침|점심|저녁|식\s*(?:전|후)(?:\s*\d+\s*분)?|공복',
+    r'취침\s*(?:전|시)|자기\s*전|기상\s*(?:직)?후|아침|점심|저녁|조식|중식|석식|'
+    '${_mealAbbreviation.pattern}|'
+    r'(?:매\s*)?식(?:\s*사)?\s*(?:직후|전|후)(?:\s*\d+\s*분)?|공복|필요\s*시|증상\s*시',
   );
   static final _regimenStart = RegExp(
     '${_frequency.pattern}|${_dose.pattern}|${_duration.pattern}|${_direction.pattern}',
@@ -104,37 +140,45 @@ class PrescriptionParser {
     caseSensitive: false,
   );
   static final _date = RegExp(
-    r'(20\d{2})\s*[.년/\-]\s*(\d{1,2})\s*[.월/\-]\s*(\d{1,2})',
+    r'(20\d{2})\s*[.년/\-]\s*(\d{1,2})\s*[.월/\-]\s*(\d{1,2})(?:\s*일)?'
+    r'(?:\s*(?:복용|투약))?',
   );
 
   ParsedPrescription parse(List<OcrTextLine> lines) {
     final rows = _rows(lines);
-    final items = <String, ParsedPrescriptionItem>{};
+    final items = <String, _DrugRow>{};
     _TableColumns? columns;
     _DrugRow? pending;
-    String? leadingDirections;
+    final globalDirections = _Regimen();
+    var inGlobalGuidance = false;
     var isPrescription = false;
     var isBag = false;
     DateTime? prescribedDate;
 
     void finishItem() {
-      final item = pending?.toItem();
+      final item = pending;
       pending = null;
       if (item == null) return;
-      final key = item.normalizedName.toLowerCase().replaceAll(' ', '');
+      final key = _cleanName(item.name).toLowerCase().replaceAll(' ', '');
       final prior = items[key];
-      if (prior == null || _regimenFields(item) > _regimenFields(prior)) {
+      if (prior == null || item.regimen.fieldCount > prior.regimen.fieldCount) {
         items[key] = item;
       }
     }
 
+    void addDirections(String text) {
+      isBag = true;
+      final regimen = inGlobalGuidance ? globalDirections : pending?.regimen;
+      (regimen ?? globalDirections).addDirections(text);
+    }
+
     for (final row in rows) {
-      final text = row.map((line) => line.text.trim()).join(' ');
-      final compact = text.replaceAll(' ', '');
+      final rowText = row.map((line) => line.text.trim()).join(' ');
+      final compact = rowText.replaceAll(' ', '');
       isPrescription |= compact.contains('처방전') || compact.contains('교부번호');
       isBag |= compact.contains('약봉투') || compact.contains('복약안내');
-      if (prescribedDate == null && RegExp(r'교부|처방|발행|조제').hasMatch(text)) {
-        prescribedDate = _readDate(text);
+      if (prescribedDate == null && RegExp(r'교부|처방|발행|조제').hasMatch(rowText)) {
+        prescribedDate = _readDate(rowText);
       }
       if (_TableColumns.isHeader(compact)) {
         finishItem();
@@ -142,67 +186,93 @@ class PrescriptionParser {
         isPrescription = true;
         continue;
       }
-      if (_private.hasMatch(text) || _metadata.hasMatch(text)) {
+      if (_private.hasMatch(rowText) ||
+          _metadata.hasMatch(_descriptionText(rowText))) {
         finishItem();
-        leadingDirections = null;
+        continue;
+      }
+
+      final tableRow = columns?.read(row);
+      if (tableRow != null) {
+        finishItem();
+        pending = tableRow;
+        inGlobalGuidance = false;
+        continue;
+      }
+
+      final text = row.length == 1
+          ? rowText
+          : row
+                .map((line) => line.text.trim())
+                .where((cell) {
+                  final description =
+                      _isAppearanceDescription(cell) ||
+                      _isNonDrugDescription(cell);
+                  return !description ||
+                      _looksLikeDrug(_stripDrugDescription(cell)) ||
+                      _readDirections(cell) != null;
+                })
+                .join(' ');
+      final label = _guidanceLabel.firstMatch(text);
+      if (label != null) {
+        isBag = true;
+        final heading = label[1]!.replaceAll(' ', '');
+        if ((heading == '복약안내' || heading == '복약지도') &&
+            _guidanceLabel.hasMatch(rowText)) {
+          inGlobalGuidance = true;
+        }
+        final guidance = text.substring(label.end).trim();
+        if (guidance.isNotEmpty &&
+            !_isAppearanceDescription(guidance) &&
+            !_efficacy.hasMatch(guidance) &&
+            !_caution.hasMatch(guidance)) {
+          addDirections(guidance);
+        }
         continue;
       }
 
       // OCR can wrap a long drug name before its strength, leaving the
       // numeric columns next to the strength on the second line.
+      final current = pending;
       final continued =
-          pending != null &&
-              pending!.dosage == null &&
-              _strength.matchAsPrefix(text) != null
-          ? _readTableTail('${pending!.name} $text')
-          : null;
-      if (continued != null) {
-        pending = continued;
+          current != null &&
+          current.regimen.dosage == null &&
+          _strength.matchAsPrefix(text) != null;
+      final match = _findRegimen(text);
+      final prefix = match == null ? text : text.substring(0, match.start);
+      final name = _stripDrugDescription(prefix);
+      final numericRow = _readTableTail(
+        continued ? '${current.name} $prefix' : prefix,
+      );
+      if (numericRow != null) {
+        if (!continued) finishItem();
+        pending = numericRow;
+        inGlobalGuidance = false;
         isPrescription = true;
-        continue;
-      }
-      final tableRow = columns?.read(row) ?? _readTableTail(text);
-      if (tableRow != null) {
-        finishItem();
-        pending = tableRow;
-        isPrescription = true;
+        if (match != null) addDirections(text.substring(match.start));
         continue;
       }
 
-      final regimen = _regimenStart.firstMatch(text);
-      final name = regimen == null ? text : text.substring(0, regimen.start);
-      final directions = regimen == null ? null : text.substring(regimen.start);
       if (_looksLikeDrug(name)) {
         finishItem();
         pending = _DrugRow(name.trim());
-        if (items.isEmpty && leadingDirections != null) {
-          pending!.addDirections(leadingDirections);
-        }
-        if (directions != null) {
-          pending!.addDirections(directions);
-          isBag = true;
-        }
-        leadingDirections = null;
+        inGlobalGuidance = false;
+        if (match != null) addDirections(text.substring(match.start));
         continue;
       }
-      if (directions != null &&
-          RegExp(r'^[\s•·※\-]*(?:용법|복용법|복용시간)?[\s:]*$').hasMatch(name)) {
-        isBag = true;
-        if (pending == null && items.isEmpty) {
-          leadingDirections = [?leadingDirections, directions].join(' ');
-        } else {
-          pending?.addDirections(directions);
-        }
-      } else if (pending != null && _isNameContinuation(text)) {
-        pending!.name = '${pending!.name} $text';
-      } else {
-        finishItem();
-        leadingDirections = null;
+
+      final directions = _readDirections(text);
+      if (directions != null) {
+        addDirections(directions);
+      } else if (current != null &&
+          !inGlobalGuidance &&
+          _isNameContinuation(text)) {
+        current.name = '${current.name} $text';
       }
     }
     finishItem();
     return ParsedPrescription(
-      items: items.values.toList(),
+      items: [for (final item in items.values) item.toItem(globalDirections)],
       prescribedDate: prescribedDate,
       documentType: isPrescription
           ? 'prescription'
@@ -211,13 +281,6 @@ class PrescriptionParser {
           : 'unknown',
     );
   }
-
-  static int _regimenFields(ParsedPrescriptionItem item) => [
-    item.dosage,
-    item.days,
-    item.timesPerDay,
-    item.directions,
-  ].nonNulls.length;
 
   static DateTime? _readDate(String text) {
     final match = _date.firstMatch(text);
@@ -230,6 +293,9 @@ class PrescriptionParser {
   }
 
   static bool _looksLikeDrug(String text) {
+    if (_isAppearanceDescription(text) || _isNonDrugDescription(text)) {
+      return false;
+    }
     final name = _cleanName(text);
     return RegExp(r'[가-힣a-zA-Z]{2}').hasMatch(name.replaceAll(_strength, '')) &&
         (_edi.hasMatch(text) ||
@@ -237,23 +303,84 @@ class PrescriptionParser {
             _strength.hasMatch(name));
   }
 
-  static bool _isNameContinuation(String text) =>
-      text.startsWith('(') ||
-      text.startsWith('[') ||
-      _strength.stringMatch(text) == text;
+  static String _descriptionText(String text) => text.replaceFirst(
+    RegExp(r'^\s*(?:\d{1,2}[.)]|[①-⑳])?\s*[\s•·※*\-\[(]*'),
+    '',
+  );
+
+  static bool _isAppearanceDescription(String text) =>
+      _appearanceLabel.hasMatch(_descriptionText(text)) ||
+      (_color.hasMatch(text) &&
+          (_shape.hasMatch(text) || _appearanceForm.hasMatch(text))) ||
+      (_shape.hasMatch(text) &&
+          (_appearanceForm.hasMatch(text) ||
+              RegExp(r'의\s|한\s|있는').hasMatch(text)));
+
+  static bool _isNonDrugDescription(String text) =>
+      _efficacy.hasMatch(_descriptionText(text)) ||
+      _caution.hasMatch(text) ||
+      _sentence.hasMatch(text);
+
+  static String _stripDrugDescription(String text) {
+    text = text.replaceAll(_date, ' ');
+    text = text.replaceAllMapped(RegExp(r'[\[(][^\])]+[\])]'), (match) {
+      final wrapped = match[0]!;
+      return _isAppearanceDescription(wrapped) || _isNonDrugDescription(wrapped)
+          ? ' '
+          : wrapped;
+    }).trim();
+    final appearanceStart = RegExp(
+      '^(?:연한|진한|옅은|양면이?)\\s*|^(?:${_color.pattern}|${_shape.pattern})',
+    );
+    for (final boundary in RegExp(r'[\s\[(|]+').allMatches(text)) {
+      final prefix = text.substring(0, boundary.start).trimRight();
+      final suffix = text.substring(boundary.start).trimLeft();
+      final description = _descriptionText(suffix);
+      final appearance =
+          _isAppearanceDescription(suffix) &&
+          (appearanceStart.hasMatch(description) ||
+              _appearanceLabel.hasMatch(description));
+      final emptyLabel = _guidanceLabel.stringMatch(suffix) == suffix;
+      if ((appearance || emptyLabel) && _looksLikeDrug(prefix)) {
+        return prefix;
+      }
+    }
+    return text;
+  }
+
+  static String? _readDirections(String text) {
+    final match = _findRegimen(text);
+    if (match == null || _caution.hasMatch(text) || _efficacy.hasMatch(text)) {
+      return null;
+    }
+    final prefix = text.substring(0, match.start);
+    return _isAppearanceDescription(prefix)
+        ? text.substring(match.start)
+        : text;
+  }
+
+  static RegExpMatch? _findRegimen(String text) => _regimenStart.firstMatch(
+    text.replaceAllMapped(_date, (date) => ' ' * (date.end - date.start)),
+  );
+
+  static bool _isNameContinuation(String text) {
+    final strength = text
+        .trim()
+        .replaceFirst(RegExp(r'^[\[(]\s*'), '')
+        .replaceFirst(RegExp(r'\s*[\])]$'), '');
+    return _strength.stringMatch(strength) == strength;
+  }
 
   static _DrugRow? _readTableTail(String text) {
     final match = _tableTail.firstMatch(text);
     if (match == null) return null;
-    final name = text.substring(0, match.start);
+    final name = _stripDrugDescription(text.substring(0, match.start));
     if (!_looksLikeDrug(name)) return null;
-    return _DrugRow(
-      name,
-      dosage: _positiveDouble(match[1]),
-      unit: match[2],
-      timesPerDay: _positiveInt(match[3]),
-      days: _positiveInt(match[4]),
-    );
+    return _DrugRow(name)
+      ..regimen.dosage = _positiveDouble(match[1])
+      ..regimen.unit = match[2]
+      ..regimen.timesPerDay = _positiveInt(match[3])
+      ..regimen.days = _positiveInt(match[4]);
   }
 
   static String _cleanName(String text) => text
@@ -268,17 +395,21 @@ class PrescriptionParser {
       .replaceAllMapped(_strength, (match) => '${match[1]}${match[2]}')
       .trim();
 
-  static List<String> _times(int? count, String directions) {
-    final explicit = <String>[
-      if (directions.contains('아침')) '08:00',
-      if (directions.contains('점심')) '13:00',
-      if (directions.contains('저녁'))
-        directions.contains('아침') && !directions.contains('점심')
-            ? '20:00'
-            : '19:00',
-      if (RegExp(r'(?:취침|자기)\s*전').hasMatch(directions)) '22:00',
+  static List<String> _explicitTimes(String directions) {
+    final meals = _mealAbbreviation.firstMatch(directions);
+    final morning = meals != null || RegExp(r'아침|조식').hasMatch(directions);
+    final noon = meals?[1] != null || RegExp(r'점심|중식').hasMatch(directions);
+    final evening = meals != null || RegExp(r'저녁|석식').hasMatch(directions);
+    return [
+      if (RegExp(r'기상\s*(?:직)?후').hasMatch(directions)) '07:00',
+      if (morning) '08:00',
+      if (noon) '13:00',
+      if (evening) morning && !noon ? '20:00' : '19:00',
+      if (RegExp(r'취침\s*(?:전|시)|자기\s*전').hasMatch(directions)) '22:00',
     ];
-    if (explicit.isNotEmpty) return explicit;
+  }
+
+  static List<String> _defaultTimes(int? count) {
     return switch (count) {
       1 => const ['08:00'],
       2 => const ['08:00', '20:00'],
@@ -341,109 +472,169 @@ int? _positiveInt(String? text) {
 }
 
 class _TableColumns {
-  const _TableColumns(this.dose, this.frequency, this.duration);
+  const _TableColumns(this.positions);
 
-  final double dose, frequency, duration;
+  final Map<String, double> positions;
+
+  static final _headers = {
+    'drug': RegExp(r'의약품명|약품의?명칭|약품명|약품이름|약제명'),
+    'dose': RegExp(r'1회투약량|투약량|1회량|복용량'),
+    'frequency': RegExp(r'1일투여횟수|1일횟수|횟수'),
+    'duration': RegExp(r'총투약일수|투약일수|총일수|일수'),
+    'directions': RegExp(r'용법|복약안내|복약지도|복용법|복용방법'),
+    'appearance': RegExp(r'성상|모양'),
+    'efficacy': RegExp(r'효능|효과'),
+  };
+  static final _number = RegExp(
+    r'^(\d+(?:\.\d+)?)\s*(정|캡슐|포|mL|회|일)?$',
+    caseSensitive: false,
+  );
 
   static bool isHeader(String row) =>
-      RegExp(r'약품명|약품의?명칭|약품이름|약제명').hasMatch(row) &&
-      row.contains('투약량') &&
-      row.contains('횟수') &&
-      row.contains('일수');
+      _headers.values.take(4).every((pattern) => pattern.hasMatch(row));
 
   static _TableColumns? fromHeader(List<OcrTextLine> row) {
-    double? leftOf(String word) => row
-        .where((line) => line.text.replaceAll(' ', '').contains(word))
-        .firstOrNull
-        ?.left;
-    final dose = leftOf('투약량');
-    final frequency = leftOf('횟수');
-    final duration = leftOf('일수');
-    if (dose == null ||
-        frequency == null ||
-        duration == null ||
-        dose <= row.first.left ||
-        frequency <= dose ||
-        duration <= frequency) {
+    final positions = <String, double>{};
+    for (final line in row) {
+      final text = line.text.replaceAll(' ', '');
+      for (final header in _headers.entries) {
+        if (header.value.hasMatch(text)) {
+          positions.putIfAbsent(header.key, () => line._centerX);
+        }
+      }
+    }
+    final required = _headers.keys
+        .take(4)
+        .map((key) => positions[key])
+        .toList();
+    if (required.any((x) => x == null) || required.toSet().length != 4) {
       return null;
     }
-    return _TableColumns(dose, frequency, duration);
+    return _TableColumns(positions);
+  }
+
+  String _columnAt(double x) {
+    return positions.entries.reduce((nearest, column) {
+      return (column.value - x).abs() < (nearest.value - x).abs()
+          ? column
+          : nearest;
+    }).key;
   }
 
   _DrugRow? read(List<OcrTextLine> row) {
+    if (row.length < 2) return null;
     final name = <String>[];
-    final values = <int, RegExpMatch>{};
-    final number = RegExp(
-      r'^(\d+(?:\.\d+)?)\s*(정|캡슐|포|mL|회|일)?$',
-      caseSensitive: false,
-    );
+    final directions = <String>[];
+    final values = <String, RegExpMatch>{};
     for (final line in row) {
       final text = line.text.trim();
-      final match = number.firstMatch(text);
-      final x = (line.left + line.right) / 2;
-      if (match == null || (match[1]?.length ?? 0) == 9 || x < dose - .025) {
-        name.add(text);
-      } else {
-        final column = x < frequency - .025
-            ? 0
-            : x < duration - .025
-            ? 1
-            : 2;
-        // Fall back to the row's text if multiple numeric cells land in a column.
+      final x = line._centerX;
+      final column = _columnAt(x);
+      final numeric = _number.firstMatch(text);
+      if (column == 'appearance' || column == 'efficacy') continue;
+      if (column == 'directions' ||
+          (numeric == null && x > positions['duration']! + .03)) {
+        if (!PrescriptionParser._isAppearanceDescription(text) &&
+            !PrescriptionParser._efficacy.hasMatch(text) &&
+            !PrescriptionParser._caution.hasMatch(text)) {
+          directions.add(text);
+        }
+      } else if (numeric != null &&
+          column != 'drug' &&
+          numeric[1]!.length != 9) {
+        // Fall back to reading the combined row when two values overlap a column.
         if (values.containsKey(column)) return null;
-        values[column] = match;
+        values[column] = numeric;
+      } else {
+        final cleaned = PrescriptionParser._stripDrugDescription(text);
+        if (!PrescriptionParser._isAppearanceDescription(cleaned) &&
+            !PrescriptionParser._isNonDrugDescription(cleaned)) {
+          name.add(cleaned);
+        }
       }
     }
-    final rawName = name.join(' ');
-    final amount = _positiveDouble(values[0]?[1]);
-    final count = _positiveInt(values[1]?[1]);
-    final days = _positiveInt(values[2]?[1]);
-    if (amount == null ||
-        (count == null && days == null) ||
-        !PrescriptionParser._looksLikeDrug(rawName)) {
-      return null;
-    }
-    return _DrugRow(
-      rawName,
-      dosage: amount,
-      unit: values[0]?[2],
-      timesPerDay: count,
-      days: days,
-    );
+    final rawName = PrescriptionParser._stripDrugDescription(name.join(' '));
+    if (!PrescriptionParser._looksLikeDrug(rawName)) return null;
+    return _DrugRow(rawName)
+      ..regimen.dosage = _positiveDouble(values['dose']?[1])
+      ..regimen.unit = values['dose']?[2]
+      ..regimen.timesPerDay = _positiveInt(values['frequency']?[1])
+      ..regimen.days = _positiveInt(values['duration']?[1])
+      ..regimen.addDirections(directions.join(' '));
   }
 }
 
-class _DrugRow {
-  _DrugRow(this.name, {this.dosage, this.unit, this.timesPerDay, this.days});
-
-  String name;
+class _Regimen {
   double? dosage;
   String? unit;
   int? timesPerDay, days;
   final _directions = <String>[];
 
-  void addDirections(String text) {
-    final dose = PrescriptionParser._dose.firstMatch(
-      text.replaceAll(PrescriptionParser._frequency, ' '),
-    );
-    dosage ??= _positiveDouble(dose?[1]);
-    unit ??= dose?[2];
-    timesPerDay ??= _positiveInt(
-      PrescriptionParser._frequency.firstMatch(text)?[1],
-    );
-    days ??= _positiveInt(PrescriptionParser._duration.firstMatch(text)?[1]);
-    _directions.add(text);
-  }
+  String get directions => _directions.join(' ');
+  List<String> get explicitTimes =>
+      PrescriptionParser._explicitTimes(directions);
+  int get fieldCount =>
+      [dosage, timesPerDay, days].nonNulls.length +
+      (_directions.isEmpty ? 0 : 1);
 
-  ParsedPrescriptionItem? toItem() {
+  void addDirections(String text) {
+    final cleaned = text
+        .replaceFirst(PrescriptionParser._guidanceLabel, '')
+        .replaceFirst(RegExp(r'^[\s•※*\-]+'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return;
+    final frequency = PrescriptionParser._frequency.firstMatch(cleaned);
+    final dose = PrescriptionParser._dose.firstMatch(
+      cleaned.replaceAll(PrescriptionParser._frequency, ' '),
+    );
+    if (dose != null && dosage == null) {
+      final halfTablet = dose[1] == null && dose[3] == null;
+      dosage = halfTablet ? .5 : _positiveDouble(dose[1] ?? dose[3]);
+      unit = halfTablet ? '정' : dose[2] ?? dose[4];
+    }
+    timesPerDay ??= _positiveInt(frequency?[1] ?? frequency?[2]);
+    final duration = PrescriptionParser._duration.firstMatch(
+      cleaned.replaceAll(PrescriptionParser._date, ' '),
+    );
+    days ??= _positiveInt(duration?[1] ?? duration?[2]);
+    if (_directions.any((line) => ' $line '.contains(' $cleaned '))) return;
+    _directions.removeWhere((line) => ' $cleaned '.contains(' $line '));
+    _directions.add(cleaned);
+  }
+}
+
+class _DrugRow {
+  _DrugRow(this.name);
+
+  String name;
+  final regimen = _Regimen();
+
+  ParsedPrescriptionItem toItem(_Regimen global) {
     final normalized = PrescriptionParser._cleanName(name);
-    if (!RegExp(r'[가-힣a-zA-Z]{2}').hasMatch(normalized)) return null;
     final strength = PrescriptionParser._strength.stringMatch(normalized);
     final fallback = normalized
         .replaceAll(PrescriptionParser._strength, '')
         .trim();
     final form = PrescriptionParser._form.allMatches(normalized).lastOrNull?[1];
-    final directions = _directions.join(' ');
+    final localTimes = regimen.explicitTimes;
+    final globalTimes = global.explicitTimes;
+    final localCount =
+        regimen.timesPerDay ?? (localTimes.isEmpty ? null : localTimes.length);
+    final count =
+        localCount ??
+        global.timesPerDay ??
+        (globalTimes.isEmpty ? null : globalTimes.length);
+    final times = localTimes.isNotEmpty
+        ? localTimes
+        : globalTimes.isNotEmpty &&
+              (localCount == null || globalTimes.length == localCount)
+        ? globalTimes
+        : PrescriptionParser._defaultTimes(count);
+    final directions = regimen.directions.isEmpty
+        ? global.directions
+        : regimen.directions;
+    final unit = regimen.unit ?? (regimen.dosage == null ? global.unit : null);
     return ParsedPrescriptionItem(
       rawName: name,
       normalizedName: normalized,
@@ -459,10 +650,10 @@ class _DrugRow {
         '회' || '점안액' || '패치' || '크림' || '연고' || '겔' => '회',
         _ => '정',
       },
-      dosage: dosage,
-      timesPerDay: timesPerDay,
-      days: days,
-      suggestedTimes: PrescriptionParser._times(timesPerDay, directions),
+      dosage: regimen.dosage ?? global.dosage,
+      timesPerDay: count,
+      days: regimen.days ?? global.days,
+      suggestedTimes: times,
       directions: directions.isEmpty ? null : directions,
     );
   }

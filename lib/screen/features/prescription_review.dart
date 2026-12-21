@@ -395,6 +395,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         ? ('후보 확인 필요', Colors.brown)
         : ('직접 입력 등록', muted);
     final days = item.scan.parsed.days;
+    final directions = item.scan.parsed.directions?.trim();
     final manufacturer = '${item.drug['ENTP_NAME'] ?? ''}'.trim();
     return SoftPanel(
       key: ObjectKey(item),
@@ -451,6 +452,11 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
               icon: const Icon(Icons.info_outline, size: 18),
               label: const Text('약 정보 보기'),
             ),
+          if (directions != null && directions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: KoreanText('복약안내: $directions'),
+            ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             shape: const Border(),
@@ -466,11 +472,6 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
               ].join(' / '),
             ),
             children: [
-              if (item.scan.parsed.directions case final directions?)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: KoreanText(directions),
-                ),
               ScheduleFields(
                 draft: item.schedule,
                 unit: item.unit,

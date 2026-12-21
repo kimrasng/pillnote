@@ -265,7 +265,9 @@ void main() {
     final store = LocalMedicationStore(await SharedPreferences.getInstance());
     final service = PrescriptionScanService(
       picker: _Picker(),
-      gateway: _Ocr(() => [_line('타이레놀정 1 2 5', .2)]),
+      gateway: _Ocr(
+        () => [_line('타이레놀정 1 2 5', .2), _line('복약안내: 아침·저녁 식후 30분', .3)],
+      ),
       api: _api((request) {
         switch (request.url.path) {
           case '/v1/drugs/match':
@@ -298,6 +300,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('복약안내: 아침·저녁 식후 30분'), findsOneWidget);
+    expect(find.text('남은 약 수량 관리'), findsNothing);
     await _tap(tester, '타이레놀정');
     await _tap(tester, '식약처에서 검색');
     final info = find.byTooltip('약 정보 보기');
