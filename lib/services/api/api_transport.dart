@@ -31,12 +31,14 @@ class ApiTransport {
     bool authenticated = false,
     Map<String, dynamic>? body,
     bool retryAfterRefresh = true,
+    Duration timeout = const Duration(seconds: 15),
   }) => requestUri(
     method,
     uri(path),
     authenticated: authenticated,
     body: body,
     retryAfterRefresh: retryAfterRefresh,
+    timeout: timeout,
   );
 
   Future<dynamic> requestUri(
@@ -46,6 +48,7 @@ class ApiTransport {
     Map<String, dynamic>? body,
     bool retryAfterRefresh = true,
     int? expectedGeneration,
+    Duration timeout = const Duration(seconds: 15),
   }) async {
     final generation = expectedGeneration ?? _sessionStore.generation;
     final originalSession = _sessionStore.session;
@@ -73,7 +76,7 @@ class ApiTransport {
       response = await _client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
     } on TimeoutException {
       throw const ApiException(
         statusCode: 0,
@@ -110,6 +113,7 @@ class ApiTransport {
           body: body,
           retryAfterRefresh: false,
           expectedGeneration: generation,
+          timeout: timeout,
         );
       }
     }

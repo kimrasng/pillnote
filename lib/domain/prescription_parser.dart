@@ -38,6 +38,15 @@ class ParsedPrescriptionItem {
   final int? timesPerDay, days;
   final List<String> suggestedTimes;
 
+  static String unitFor(String? formOrUnit) =>
+      switch (formOrUnit?.toLowerCase()) {
+        '캡슐' || '연질캡슐' || '경질캡슐' => '캡슐',
+        '포' || '산' => '포',
+        'ml' || '시럽' || '현탁액' => 'mL',
+        '회' || '점안액' || '패치' || '크림' || '연고' || '겔' => '회',
+        _ => '정',
+      };
+
   double? get suggestedStock {
     final amount = dosage;
     final count = suggestedTimes.isEmpty
@@ -643,13 +652,7 @@ class _DrugRow {
           : fallback,
       strength: strength,
       form: form,
-      unit: switch (unit?.toLowerCase() ?? form) {
-        '캡슐' || '연질캡슐' || '경질캡슐' => '캡슐',
-        '포' || '산' => '포',
-        'ml' || '시럽' || '현탁액' => 'mL',
-        '회' || '점안액' || '패치' || '크림' || '연고' || '겔' => '회',
-        _ => '정',
-      },
+      unit: ParsedPrescriptionItem.unitFor(unit ?? form),
       dosage: regimen.dosage ?? global.dosage,
       timesPerDay: count,
       days: regimen.days ?? global.days,

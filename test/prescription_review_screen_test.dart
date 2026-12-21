@@ -106,8 +106,173 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test(
+    'parse response accepts an unknown unit and maps catalog candidates',
+    () async {
+      final api = _api(
+        (request) => _json({
+          'data': {
+            'documentType': 'prescription',
+            'prescribedDate': '2026-12-21',
+            'items': [
+              {
+                'rawName': '아목시실린캡슐',
+                'normalizedName': '아목시실린캡슐',
+                'form': '경질캡슐',
+                'unit': null,
+                'match': {
+                  'status': 'ambiguous',
+                  'candidates': [
+                    {
+                      'itemSeq': 123,
+                      'name': '아목시실린캡슐',
+                      'manufacturer': '제조사 A',
+                      'imageUrl': 'https://img.test/pill.jpg',
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      );
+
+      final parsed = await api.parsePrescription([_line('아목시실린캡슐', .2)]);
+      expect(parsed.documentType, 'prescription');
+      expect(parsed.prescribedDate, now);
+      expect(parsed.items.single.parsed.unit, '캡슐');
+      expect(parsed.items.single.match.status, DrugMatchStatus.ambiguous);
+      expect(
+        parsed.items.single.match.candidates.single,
+        containsPair('ITEM_SEQ', '123'),
+      );
+      expect(
+        parsed.items.single.match.candidates.single,
+        containsPair('ITEM_NAME', '아목시실린캡슐'),
+      );
+      expect(
+        parsed.items.single.match.candidates.single,
+        containsPair('ENTP_NAME', '제조사 A'),
+      );
+      expect(
+        parsed.items.single.match.candidates.single,
+        containsPair('ITEM_IMAGE', 'https://img.test/pill.jpg'),
+      );
+    },
+  );
+
+  testWidgets('AI scan sends redacted OCR and batch saves enriched results', (
+    tester,
+  ) async {
+    final store = LocalMedicationStore(await SharedPreferences.getInstance());
+    final requests = <String>[];
+    const drug = {
+      'itemSeq': 3,
+      'name': '타이레놀정500밀리그램',
+      'manufacturer': '제조사 C',
+    };
+    final service = PrescriptionScanService(
+      picker: _Picker(),
+      gateway: _Ocr(
+        () => [
+          _line('환자성명: 홍길동', .05),
+          _line('921203-1234567', .1),
+          _line('010-1234-5678 patient@example.com', .15),
+          _line('질병분류기호 J06.9', .2),
+          _line('타이레놀정500mg', .25),
+          _line('식후 30분 성명: 홍길동', .3),
+        ],
+      ),
+      api: _api((request) {
+        requests.add('${request.method} ${request.url.path}');
+        switch (request.url.path) {
+          case '/v1/prescriptions/parse':
+            expect(jsonDecode(request.body), {
+              'lines': [
+                {
+                  'text': '타이레놀정500mg',
+                  'left': .1,
+                  'top': .25,
+                  'right': .9,
+                  'bottom': .25 + .03,
+                },
+                {
+                  'text': '식후 30분 성명: [환자]',
+                  'left': .1,
+                  'top': .3,
+                  'right': .9,
+                  'bottom': .3 + .03,
+                },
+              ],
+            });
+            return _json({
+              'data': {
+                'documentType': 'pharmacy_bag',
+                'prescribedDate': '2026-12-21',
+                'items': [
+                  {
+                    'rawName': '타이레놀정500mg',
+                    'normalizedName': '타이레놀정500mg',
+                    'fallbackName': '타이레놀정',
+                    'strength': '500mg',
+                    'form': '정',
+                    'unit': '정',
+                    'dosage': .5,
+                    'timesPerDay': 3,
+                    'days': 5,
+                    'suggestedTimes': ['08:00', '13:00', '19:00'],
+                    'directions': '식후 30분',
+                    'match': {
+                      'status': 'matched',
+                      'matchedQuery': '타이레놀정500mg',
+                      'bestMatch': drug,
+                      'candidates': [drug],
+                    },
+                  },
+                ],
+              },
+              'meta': {'provider': 'workers-ai', 'total': 1, 'matchedCount': 1},
+            });
+          case '/v1/drugs/3':
+            return _detail(3, '타이레놀정500밀리그램', '제조사 C');
+          default:
+            throw StateError('Unexpected request ${request.url}');
+        }
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PrescriptionReview(
+          service: service,
+          source: PrescriptionImageSource.gallery,
+          repository: MedicationRepository(store: store, onChanged: () {}),
+          now: () => now,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('복약안내: 식후 30분'), findsOneWidget);
+    expect(find.text('식약처 매칭'), findsOneWidget);
+    expect(find.text('제조사 C'), findsOneWidget);
+    await _tap(tester, '1개 약 한 번에 등록');
+    expect(requests, ['POST /v1/prescriptions/parse', 'GET /v1/drugs/3']);
+    expect(store.readPills().single, containsPair('ITEM_SEQ', '3'));
+    expect(
+      store.readPills().single,
+      containsPair('consumerInfo', _consumerInfo),
+    );
+    expect(store.readPills().single, containsPair('strength', '500mg'));
+    expect(store.readPills().single, containsPair('dosage', .5));
+    expect(store.readPills().single, containsPair('stock', 7.5));
+    expect(store.readPills().single, containsPair('endDate', '2026-12-25'));
+    expect(
+      store.readPills().single,
+      containsPair('times', ['08:00', '13:00', '19:00']),
+    );
+  });
+
   testWidgets(
-    'search entry scans, changes candidate, excludes a drug and saves one shared schedule',
+    'AI 503 falls back and saves selected medications with one shared schedule',
     (tester) async {
       tester.view.physicalSize = const Size(500, 1400);
       tester.view.devicePixelRatio = 1;
@@ -121,6 +286,7 @@ void main() {
       final picker = _Picker();
       final ocr = Completer<List<OcrTextLine>>();
       final detailRequests = <String>[];
+      final postRequests = <String>[];
       final service = PrescriptionScanService(
         picker: picker,
         gateway: _Ocr(() => ocr.future),
@@ -139,6 +305,12 @@ void main() {
             return _detail(2, '제조사 B 아목시실린캡슐', '제조사 B');
           }
           expect(request.method, 'POST');
+          postRequests.add(request.url.path);
+          if (request.url.path == '/v1/prescriptions/parse') {
+            return _json({
+              'error': {'code': 'PRESCRIPTION_AI_UNAVAILABLE'},
+            }, 503);
+          }
           expect(request.url.path, '/v1/drugs/match');
           final queries = (jsonDecode(request.body) as Map)['queries'] as List;
           expect(queries.map((query) => query['normalizedName']), [
@@ -201,7 +373,7 @@ void main() {
       await tester.tap(find.text('앨범에서 사진 선택'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('처방전에서 약을 찾고 있어요...'), findsOneWidget);
+      expect(find.text('처방전에서 약과 복약안내를 분석하고 있어요...'), findsOneWidget);
       ocr.complete([
         _line('주민등록번호 921203-1******', .05),
         _line('아목시실린캡슐500mg 1 2 5', .2),
@@ -210,6 +382,7 @@ void main() {
       ]);
       await tester.pumpAndSettle();
       expect(picker.sources, [PrescriptionImageSource.gallery]);
+      expect(postRequests, ['/v1/prescriptions/parse', '/v1/drugs/match']);
       expect(find.text('후보 확인 필요'), findsOneWidget);
       expect(find.text('식약처 매칭'), findsOneWidget);
       expect(find.text('직접 입력 등록'), findsOneWidget);
@@ -259,65 +432,68 @@ void main() {
     },
   );
 
-  testWidgets('search result details can select and save the enriched drug', (
-    tester,
-  ) async {
-    final store = LocalMedicationStore(await SharedPreferences.getInstance());
-    final service = PrescriptionScanService(
-      picker: _Picker(),
-      gateway: _Ocr(
-        () => [_line('타이레놀정 1 2 5', .2), _line('복약안내: 아침·저녁 식후 30분', .3)],
-      ),
-      api: _api((request) {
-        switch (request.url.path) {
-          case '/v1/drugs/match':
-            return _json({
-              'data': [_match('타이레놀정')],
-            });
-          case '/v1/drugs/search':
-            expect(request.url.queryParameters['name'], '타이레놀정');
-            return _json({
-              'data': [
-                {'itemSeq': 3, 'name': '타이레놀정500밀리그램'},
-              ],
-            });
-          case '/v1/drugs/3':
-            expect(request.method, 'GET');
-            return _detail(3, '타이레놀정500밀리그램', '제조사 C');
-          default:
-            throw StateError('Unexpected request ${request.url}');
-        }
-      }),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: PrescriptionReview(
-          service: service,
-          source: PrescriptionImageSource.gallery,
-          repository: MedicationRepository(store: store, onChanged: () {}),
-          now: () => now,
+  testWidgets(
+    'AI 404 falls back and allows selecting a drug from its details',
+    (tester) async {
+      final store = LocalMedicationStore(await SharedPreferences.getInstance());
+      final service = PrescriptionScanService(
+        picker: _Picker(),
+        gateway: _Ocr(
+          () => [_line('타이레놀정 1 2 5', .2), _line('복약안내: 아침·저녁 식후 30분', .3)],
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('복약안내: 아침·저녁 식후 30분'), findsOneWidget);
-    expect(find.text('남은 약 수량 관리'), findsNothing);
-    await _tap(tester, '타이레놀정');
-    await _tap(tester, '식약처에서 검색');
-    final info = find.byTooltip('약 정보 보기');
-    await tester.ensureVisible(info);
-    await tester.tap(info);
-    await tester.pumpAndSettle();
-    expect(find.byType(Pillinfo), findsOneWidget);
-    expect(find.text('해열 및 진통'), findsOneWidget);
-    await _tap(tester, '이 약으로 선택');
-    expect(find.byType(Pillinfo), findsNothing);
-    expect(find.text('약 정보 확인'), findsNothing);
-    expect(find.text('타이레놀정500밀리그램'), findsOneWidget);
-    expect(find.text('제조사 C'), findsOneWidget);
-    await _tap(tester, '1개 약 한 번에 등록');
-    expect(store.readPills().single['consumerInfo'], _consumerInfo);
-  });
+        api: _api((request) {
+          switch (request.url.path) {
+            case '/v1/prescriptions/parse':
+              return _json({}, 404);
+            case '/v1/drugs/match':
+              return _json({
+                'data': [_match('타이레놀정')],
+              });
+            case '/v1/drugs/search':
+              expect(request.url.queryParameters['name'], '타이레놀정');
+              return _json({
+                'data': [
+                  {'itemSeq': 3, 'name': '타이레놀정500밀리그램'},
+                ],
+              });
+            case '/v1/drugs/3':
+              expect(request.method, 'GET');
+              return _detail(3, '타이레놀정500밀리그램', '제조사 C');
+            default:
+              throw StateError('Unexpected request ${request.url}');
+          }
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionReview(
+            service: service,
+            source: PrescriptionImageSource.gallery,
+            repository: MedicationRepository(store: store, onChanged: () {}),
+            now: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('복약안내: 아침·저녁 식후 30분'), findsOneWidget);
+      expect(find.text('남은 약 수량 관리'), findsNothing);
+      await _tap(tester, '타이레놀정');
+      await _tap(tester, '식약처에서 검색');
+      final info = find.byTooltip('약 정보 보기');
+      await tester.ensureVisible(info);
+      await tester.tap(info);
+      await tester.pumpAndSettle();
+      expect(find.byType(Pillinfo), findsOneWidget);
+      expect(find.text('해열 및 진통'), findsOneWidget);
+      await _tap(tester, '이 약으로 선택');
+      expect(find.byType(Pillinfo), findsNothing);
+      expect(find.text('약 정보 확인'), findsNothing);
+      expect(find.text('타이레놀정500밀리그램'), findsOneWidget);
+      expect(find.text('제조사 C'), findsOneWidget);
+      await _tap(tester, '1개 약 한 번에 등록');
+      expect(store.readPills().single['consumerInfo'], _consumerInfo);
+    },
+  );
 
   testWidgets(
     'unknown OCR duration defaults to three days and can be cleared',
@@ -331,6 +507,9 @@ void main() {
         picker: _Picker(),
         gateway: _Ocr(() => [_line('타이레놀정', .2)]),
         api: _api((request) {
+          if (request.url.path == '/v1/prescriptions/parse') {
+            return _json({}, 404);
+          }
           expect(request.url.path, '/v1/drugs/match');
           return _json({
             'data': [_match('타이레놀정')],
@@ -391,14 +570,23 @@ void main() {
       gateway: _Ocr(
         () => [_line('아목시실린캡슐 1 2 5', .2), _line('타이레놀정 1 3 7', .3)],
       ),
-      api: _api(
-        (request) => _json({
+      api: _api((request) {
+        if (request.url.path == '/v1/prescriptions/parse') {
+          return _json({
+            'data': {
+              'documentType': 'pharmacy_bag',
+              'items': [false],
+            },
+          });
+        }
+        expect(request.url.path, '/v1/drugs/match');
+        return _json({
           'data': [
             for (final query in (jsonDecode(request.body) as Map)['queries'])
               _match(query['normalizedName']),
           ],
-        }),
-      ),
+        });
+      }),
     );
     await tester.pumpWidget(
       MaterialApp(

@@ -301,7 +301,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         SizedBox(height: 40),
         Center(child: CircularProgressIndicator(semanticsLabel: '처방전 인식 중')),
         SizedBox(height: 16),
-        Center(child: KoreanText('처방전에서 약을 찾고 있어요...')),
+        Center(child: KoreanText('처방전에서 약과 복약안내를 분석하고 있어요...')),
       ];
     }
     if (_error case final error?) {

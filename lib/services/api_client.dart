@@ -1,12 +1,16 @@
 import 'package:http/http.dart' as http;
+import 'package:pillnote/domain/prescription_parser.dart';
 import 'package:pillnote/services/api/api_exception.dart';
 import 'package:pillnote/services/api/api_transport.dart';
 import 'package:pillnote/services/api/drug_match.dart';
+import 'package:pillnote/services/api/prescription_parse.dart';
 import 'package:pillnote/services/api/public_api_cache.dart';
 import 'package:pillnote/services/session_store.dart';
 
 export 'package:pillnote/services/api/api_exception.dart';
 export 'package:pillnote/services/api/drug_match.dart';
+export 'package:pillnote/services/api/prescription_parse.dart'
+    show PrescriptionParseResponse;
 
 /// Backend endpoints and response mappings. Request and authentication policy
 /// belong to ApiTransport, shared by every endpoint on this client.
@@ -147,6 +151,92 @@ class ApiClient {
         .toList();
   }
 
+  /// Sends OCR lines that have already been redacted on the device.
+  Future<PrescriptionParseResponse> parsePrescription(
+    List<OcrTextLine> lines,
+  ) async {
+    final response = await _transport.request(
+      'POST',
+      '/v1/prescriptions/parse',
+      // The backend runs AI first and then looks up the parsed names in MFDS.
+      timeout: const Duration(seconds: 25),
+      body: {
+        'lines': [
+          for (final line in lines)
+            {
+              'text': line.text,
+              'left': line.left,
+              'top': line.top,
+              'right': line.right,
+              'bottom': line.bottom,
+            },
+        ],
+      },
+    );
+    if (response case {
+      'data':
+          {
+            'documentType': final String documentType,
+            'items': final List<dynamic> items,
+          } &&
+          final Map<String, dynamic> data,
+    }) {
+      try {
+        final prescribedDate = data['prescribedDate'] as String?;
+        return PrescriptionParseResponse(
+          documentType: documentType,
+          prescribedDate: prescribedDate == null
+              ? null
+              : DateTime.parse(prescribedDate),
+          items: items.map(_prescriptionItem).toList(),
+        );
+      } on TypeError {
+        throw const FormatException('Invalid prescription parse fields.');
+      }
+    }
+    throw const FormatException('Invalid prescription parse response.');
+  }
+
+  static final _prescriptionTime = RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$');
+
+  static PrescriptionScanItem _prescriptionItem(dynamic value) {
+    final item = value as Map<String, dynamic>;
+    final rawName = (item['rawName'] as String).trim();
+    final normalizedName = (item['normalizedName'] as String).trim();
+    final unit = (item['unit'] as String?)?.trim();
+    final form = item['form'] as String?;
+    final dosage = (item['dosage'] as num?)?.toDouble();
+    final timesPerDay = item['timesPerDay'] as int?;
+    final days = item['days'] as int?;
+    final suggestedTimes = (item['suggestedTimes'] as List? ?? const [])
+        .cast<String>()
+        .toList();
+    if (rawName.isEmpty ||
+        normalizedName.isEmpty ||
+        (dosage != null && (!dosage.isFinite || dosage <= 0)) ||
+        (timesPerDay != null && timesPerDay <= 0) ||
+        (days != null && days <= 0) ||
+        suggestedTimes.any((time) => !_prescriptionTime.hasMatch(time))) {
+      throw const FormatException('Invalid prescription item.');
+    }
+    return PrescriptionScanItem(
+      ParsedPrescriptionItem(
+        rawName: rawName,
+        normalizedName: normalizedName,
+        fallbackName: item['fallbackName'] as String?,
+        strength: item['strength'] as String?,
+        form: form,
+        unit: ParsedPrescriptionItem.unitFor(unit ?? form),
+        dosage: dosage,
+        timesPerDay: timesPerDay,
+        days: days,
+        suggestedTimes: suggestedTimes,
+        directions: item['directions'] as String?,
+      ),
+      _drugMatchResult(item['match'] as Map<String, dynamic>),
+    );
+  }
+
   Future<List<DrugMatchResult>> matchDrugs(List<DrugMatchQuery> queries) async {
     final results = <DrugMatchResult>[];
     var useSearch = false;
@@ -173,18 +263,7 @@ class ApiClient {
               'Drug match results do not match the queries.',
             );
           }
-          results.addAll(
-            data.map(
-              (item) => DrugMatchResult(
-                status: DrugMatchStatus.fromApi(item['status']),
-                bestMatch: _matchedDrug(item['bestMatch']),
-                candidates: (item['candidates'] as List? ?? const [])
-                    .map(_matchedDrug)
-                    .nonNulls
-                    .toList(),
-              ),
-            ),
-          );
+          results.addAll(data.map(_drugMatchResult));
           continue;
         } on ApiException catch (error) {
           if (error.statusCode != 404) rethrow;
@@ -220,6 +299,16 @@ class ApiClient {
 
   static Map<String, dynamic>? _matchedDrug(Object? item) =>
       item is Map ? _legacyDrug(Map<String, dynamic>.from(item)) : null;
+
+  static DrugMatchResult _drugMatchResult(Map<String, dynamic> match) =>
+      DrugMatchResult(
+        status: DrugMatchStatus.fromApi(match['status']),
+        bestMatch: _matchedDrug(match['bestMatch']),
+        candidates: (match['candidates'] as List? ?? const [])
+            .map(_matchedDrug)
+            .nonNulls
+            .toList(),
+      );
 
   Future<Map<String, dynamic>> drugDetail(String itemSeq) async {
     final uri = _transport.uri('/v1/drugs/${Uri.encodeComponent(itemSeq)}');

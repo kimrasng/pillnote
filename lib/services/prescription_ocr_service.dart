@@ -2,7 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pillnote/domain/prescription_parser.dart';
+import 'package:pillnote/domain/prescription_redactor.dart';
+import 'package:pillnote/services/api/prescription_parse.dart';
 import 'package:pillnote/services/api_client.dart';
+
+export 'package:pillnote/services/api/prescription_parse.dart'
+    show PrescriptionScanItem;
 
 abstract interface class PrescriptionOcrGateway {
   Future<List<OcrTextLine>> recognizeText(String imagePath);
@@ -59,13 +64,6 @@ class ImagePickerAdapter implements PrescriptionImagePicker {
   }
 }
 
-class PrescriptionScanItem {
-  const PrescriptionScanItem(this.parsed, this.match);
-
-  final ParsedPrescriptionItem parsed;
-  final DrugMatchResult match;
-}
-
 class PrescriptionScanService {
   PrescriptionScanService({
     required this._api,
@@ -90,7 +88,21 @@ class PrescriptionScanService {
       _picker.pickImage(source);
 
   Future<List<PrescriptionScanItem>> scan(String path) async {
-    final parsed = _parser.parse(await _gateway.recognizeText(path));
+    final lines = await _gateway.recognizeText(path);
+    if (lines.isEmpty) return const [];
+
+    final redacted = PrescriptionRedactor.redact(lines);
+    if (redacted.isNotEmpty) {
+      final remote = await _parseRemotely(redacted);
+      if (remote != null) {
+        return Future.wait([
+          for (final item in remote.items)
+            _enrichMatch(item.parsed, item.match),
+        ]);
+      }
+    }
+
+    final parsed = _parser.parse(lines);
     if (parsed.items.isEmpty) return const [];
     final queries = [
       for (final item in parsed.items)
@@ -110,6 +122,18 @@ class PrescriptionScanService {
       for (final (index, item) in parsed.items.indexed)
         _enrichMatch(item, matches[index]),
     ]);
+  }
+
+  Future<PrescriptionParseResponse?> _parseRemotely(
+    List<OcrTextLine> redacted,
+  ) async {
+    try {
+      return await _api.parsePrescription(redacted);
+    } on ApiException {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<PrescriptionScanItem> _enrichMatch(
