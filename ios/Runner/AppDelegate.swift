@@ -14,6 +14,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PillNotePrescriptionOcr") {
+      PrescriptionOcrChannel.register(with: registrar.messenger())
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PillNoteDoseLiveActivities") {
       DoseLiveActivityChannel.register(with: registrar.messenger())
     }

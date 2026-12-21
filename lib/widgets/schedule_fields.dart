@@ -27,6 +27,8 @@ class ScheduleFields extends StatefulWidget {
     super.key,
     required this.draft,
     this.showDosage = true,
+    this.showTimes = true,
+    this.showPeriod = true,
     this.unit = '정',
     this.compactPeriod = false,
     this.onUnitChanged,
@@ -38,6 +40,7 @@ class ScheduleFields extends StatefulWidget {
   final GlobalKey? timeErrorKey;
   final ScheduleDraft draft;
   final bool showDosage;
+  final bool showTimes, showPeriod;
   final String unit;
   final bool compactPeriod;
   final ValueChanged<String>? onUnitChanged;
@@ -123,31 +126,33 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const SectionLabel('복용 시간'),
-      const KoreanText('매일 복용할 시간을 선택해 주세요.', style: TextStyle(color: muted)),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ...draft.times.map(
-            (time) => InputChip(
-              label: Text(time),
-              onPressed: () => _pickTime(time),
-              onDeleted: () {
-                setState(() => draft.times.remove(time));
-                widget.onChanged?.call();
-              },
-              deleteButtonTooltipMessage: '$time 삭제',
+      if (widget.showTimes) ...[
+        const SectionLabel('복용 시간'),
+        const KoreanText('매일 복용할 시간을 선택해 주세요.', style: TextStyle(color: muted)),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ...draft.times.map(
+              (time) => InputChip(
+                label: Text(time),
+                onPressed: () => _pickTime(time),
+                onDeleted: () {
+                  setState(() => draft.times.remove(time));
+                  widget.onChanged?.call();
+                },
+                deleteButtonTooltipMessage: '$time 삭제',
+              ),
             ),
-          ),
-          ActionChip(
-            avatar: const Icon(Icons.add, size: 18),
-            label: const Text('시간 추가'),
-            onPressed: _pickTime,
-          ),
-        ],
-      ),
+            ActionChip(
+              avatar: const Icon(Icons.add, size: 18),
+              label: const Text('시간 추가'),
+              onPressed: _pickTime,
+            ),
+          ],
+        ),
+      ],
       if (widget.timeError != null)
         Padding(
           key: widget.timeErrorKey,
@@ -186,8 +191,9 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
           ),
         ],
       ],
-      const SizedBox(height: 20),
-      if (widget.compactPeriod)
+      if (widget.showPeriod && (widget.showTimes || widget.showDosage))
+        const SizedBox(height: 20),
+      if (widget.showPeriod && widget.compactPeriod)
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           shape: const Border(),
@@ -199,7 +205,7 @@ class _ScheduleFieldsState extends State<ScheduleFields> {
           ),
           children: _periodFields(),
         )
-      else ...[
+      else if (widget.showPeriod) ...[
         const SectionLabel('복용 기간'),
         ..._periodFields(),
       ],

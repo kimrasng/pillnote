@@ -7,6 +7,7 @@ import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/services/intake_service.dart';
 import 'package:pillnote/services/dose_reminder_service.dart';
 import 'package:pillnote/services/missed_dose_alert_service.dart';
+import 'package:pillnote/services/prescription_ocr_service.dart';
 import 'package:pillnote/services/session_store.dart';
 import 'package:pillnote/services/snapshot_sync_service.dart';
 import 'package:pillnote/services/startup_permission_service.dart';
@@ -23,6 +24,8 @@ class AppServices {
     DoseReminderGateway? reminderGateway,
     DoseLiveActivityReconciler? reconcileLiveActivities,
     StartupPermissionGateway? permissionGateway,
+    PrescriptionOcrGateway? prescriptionOcrGateway,
+    PrescriptionImagePicker? prescriptionImagePicker,
   }) : _store = store,
        _sessions = sessions,
        _now = now ?? DateTime.now {
@@ -47,6 +50,11 @@ class AppServices {
       store: store,
       onChanged: _localDataChanged,
       now: now,
+    );
+    prescriptionScan = PrescriptionScanService(
+      api: api,
+      gateway: prescriptionOcrGateway ?? const NativePrescriptionOcrGateway(),
+      picker: prescriptionImagePicker,
     );
     intakes = IntakeService(
       store: store,
@@ -92,6 +100,7 @@ class AppServices {
   final SessionStore _sessions;
   final DateTime Function() _now;
   late final MedicationRepository medications;
+  late final PrescriptionScanService prescriptionScan;
   late final IntakeService intakes;
   late final SnapshotSyncService sync;
   late final MissedDoseAlertService alerts;

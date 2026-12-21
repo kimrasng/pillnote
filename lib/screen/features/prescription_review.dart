@@ -1,0 +1,615 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pillnote/app/app_services.dart';
+import 'package:pillnote/models/medication.dart';
+import 'package:pillnote/repositories/medication_repository.dart';
+import 'package:pillnote/services/api_client.dart';
+import 'package:pillnote/services/prescription_ocr_service.dart';
+import 'package:pillnote/widgets/app_ui.dart';
+import 'package:pillnote/widgets/common/unsaved_changes.dart';
+import 'package:pillnote/widgets/schedule_fields.dart';
+
+Future<PrescriptionImageSource?> choosePrescriptionPhoto(
+  BuildContext context,
+) => showModalBottomSheet<PrescriptionImageSource>(
+  context: context,
+  builder: (context) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.photo_camera_outlined),
+          title: const Text('카메라로 촬영'),
+          onTap: () => Navigator.pop(context, PrescriptionImageSource.camera),
+        ),
+        ListTile(
+          leading: const Icon(Icons.photo_library_outlined),
+          title: const Text('앨범에서 사진 선택'),
+          onTap: () => Navigator.pop(context, PrescriptionImageSource.gallery),
+        ),
+      ],
+    ),
+  ),
+);
+
+class PrescriptionReview extends StatefulWidget {
+  const PrescriptionReview({
+    super.key,
+    required this.service,
+    required this.source,
+    this.repository,
+    this.now,
+  });
+
+  final PrescriptionScanService service;
+  final PrescriptionImageSource source;
+  final MedicationRepository? repository;
+  final DateTime Function()? now;
+
+  @override
+  State<PrescriptionReview> createState() => _PrescriptionReviewState();
+}
+
+class _PrescriptionReviewState extends State<PrescriptionReview> {
+  final _groupName = TextEditingController();
+  final _period = ScheduleDraft();
+  List<_ReviewItem> _items = [];
+  String? _path, _error;
+  bool _loading = true, _dirty = false, _saving = false;
+  bool? _groupOverride;
+
+  List<_ReviewItem> get _selected =>
+      _items.where((item) => item.included).toList();
+  bool get _asGroup =>
+      _selected.isNotEmpty && (_groupOverride ?? (_selected.length >= 2));
+  bool get _commonTimes {
+    final selected = _selected;
+    return _asGroup &&
+        selected.every(
+          (item) =>
+              listEquals(item.schedule.times, selected.first.schedule.times),
+        );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load(source: widget.source);
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final item in _items) {
+      item.dispose();
+    }
+    _groupName.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({PrescriptionImageSource? source}) async {
+    final previousError = _error;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      if (source != null) {
+        final selected = await widget.service.pickImage(source);
+        if (!mounted) return;
+        if (selected == null) {
+          if (_path == null && previousError == null) {
+            Navigator.pop(context);
+          } else {
+            setState(() => _error = previousError);
+          }
+          return;
+        }
+        _path = selected;
+      }
+      final items = await widget.service.scan(_path!);
+      if (!mounted) return;
+      final now = (widget.now ?? DateTime.now)();
+      final maxDays = items
+          .map((item) => item.parsed.days ?? 0)
+          .fold(0, (a, b) => a > b ? a : b);
+      setState(() {
+        for (final item in _items) {
+          item.dispose();
+        }
+        _items = items.map(_ReviewItem.new).toList();
+        _groupOverride = null;
+        _groupName.text = '${now.month}월 ${now.day}일 처방약';
+        _period.start = DateUtils.dateOnly(now);
+        _period.end = maxDays == 0
+            ? null
+            : DateTime(now.year, now.month, now.day + maxDays - 1);
+        _dirty = false;
+      });
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = switch (error.code) {
+            'camera_access_denied' || 'camera_access_restricted' =>
+              '카메라 접근을 허용한 뒤 다시 촬영해 주세요. 앨범에서도 사진을 선택할 수 있어요.',
+            'photo_access_denied' ||
+            'photo_access_restricted' => '사진 보관함 접근을 허용한 뒤 다시 선택해 주세요.',
+            'no_available_camera' => '카메라를 사용할 수 없어요. 앨범에서 사진을 선택해 주세요.',
+            'UNSUPPORTED_OS_VERSION' ||
+            'INVALID_IMAGE' ||
+            'OCR_FAILED' => error.message ?? '사진을 읽지 못했어요.',
+            _ => '사진을 열지 못했어요. 다시 촬영하거나 선택해 주세요.',
+          };
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = '사진을 처리하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _chooseAgain() async {
+    final source = await choosePrescriptionPhoto(context);
+    if (source == null || !mounted) return;
+    if (_dirty) {
+      final discard = await showConfirmDialog(
+        context,
+        title: '새 사진으로 다시 읽을까요?',
+        message: '현재 인식 결과에 수정한 내용은 사라져요.',
+        cancelLabel: '계속 수정',
+        confirmLabel: '사진 바꾸기',
+      );
+      if (!discard || !mounted) return;
+    }
+    await _load(source: source);
+  }
+
+  void _edit([VoidCallback? change]) => setState(() {
+    change?.call();
+    _dirty = true;
+  });
+
+  Future<void> _chooseDrug(_ReviewItem item) async {
+    final choice = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _DrugChoiceSheet(item: item, service: widget.service),
+    );
+    if (choice != null && mounted) {
+      _edit(() {
+        item.drug = choice;
+        item.choiceMade = true;
+      });
+    }
+  }
+
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showAppSnackBar(text);
+
+  Future<void> _save() async {
+    final selected = _selected;
+    if (_saving || selected.isEmpty) return;
+    for (final item in selected) {
+      final stock = item.stockValue;
+      if (!item.schedule.dosage.isFinite ||
+          item.schedule.dosage <= 0 ||
+          (item.trackStock &&
+              (stock == null || !stock.isFinite || stock < 0))) {
+        _message('${Medication.name(item.drug)}의 복용량과 보유 수량을 확인해 주세요.');
+        return;
+      }
+    }
+    final groupName = _groupName.text.trim();
+    if (_asGroup && groupName.isEmpty) {
+      _message('약 묶음 이름을 입력해 주세요.');
+      return;
+    }
+    final start = Medication.dateKey(_period.start);
+    final end = _period.end == null ? null : Medication.dateKey(_period.end!);
+    final commonTimes = _commonTimes;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _saving = true);
+    try {
+      final result =
+          await (widget.repository ?? AppServices.instance.medications)
+              .addPillsBatch(
+                pills: [
+                  for (final item in selected)
+                    BatchPillInput(
+                      pill: {
+                        ...item.drug,
+                        'strength': item.scan.parsed.strength ?? '',
+                        'unit': item.unit,
+                        'startDate': start,
+                        'endDate': end,
+                        'times': commonTimes ? <String>[] : item.schedule.times,
+                        'dosage': item.schedule.dosage,
+                      },
+                      stock: item.trackStock ? item.stockValue : null,
+                    ),
+                ],
+                group: _asGroup
+                    ? BatchGroupInput(
+                        name: groupName,
+                        startDate: commonTimes ? start : null,
+                        endDate: commonTimes ? end : null,
+                        times: commonTimes
+                            ? selected.first.schedule.times
+                            : const [],
+                      )
+                    : null,
+              );
+      if (!mounted) return;
+      if (result.pillIds.isEmpty) {
+        _message('계정이 바뀌었어요. 약을 다시 등록해 주세요.');
+        return;
+      }
+      _message('${result.pillIds.length}개의 약을 등록했어요.');
+      Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) _message('약을 저장하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => UnsavedChanges<bool>(
+    hasChanges: () => _dirty,
+    busy: _saving,
+    child: Scaffold(
+      body: AbsorbPointer(
+        absorbing: _saving,
+        child: PageScrollView(
+          title: '처방전 확인',
+          compactHeading: true,
+          showBackButton: true,
+          children: _content(),
+        ),
+      ),
+      bottomNavigationBar: !_loading && _error == null && _items.isNotEmpty
+          ? BottomAction(
+              label: '${_selected.length}개 약 한 번에 등록',
+              onPressed: _selected.isEmpty ? null : _save,
+              busy: _saving,
+            )
+          : null,
+    ),
+  );
+
+  List<Widget> _content() {
+    if (_loading) {
+      return const [
+        SizedBox(height: 40),
+        Center(child: CircularProgressIndicator(semanticsLabel: '처방전 인식 중')),
+        SizedBox(height: 16),
+        Center(child: KoreanText('처방전에서 약을 찾고 있어요...')),
+      ];
+    }
+    if (_error case final error?) {
+      return [
+        ErrorNotice(message: error, onRetry: _path == null ? null : _load),
+        OutlinedButton(onPressed: _chooseAgain, child: const Text('다시 촬영/선택')),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('직접 추가'),
+        ),
+      ];
+    }
+    if (_items.isEmpty) {
+      return [
+        EmptyState(
+          title: '처방전에서 약 이름을 찾지 못했어요.',
+          description: '밝은 곳에서 글자가 선명하게 보이도록 다시 찍어보세요.',
+          icon: Icons.document_scanner_outlined,
+          action: FilledButton(
+            onPressed: _chooseAgain,
+            child: const Text('재촬영 또는 사진 선택'),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('직접 추가'),
+        ),
+      ];
+    }
+    return [
+      SoftPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionLabel('${_items.length}개 약을 찾았어요'),
+            const KoreanText('인식 결과를 꼭 확인한 뒤 등록해 주세요.'),
+            if (_items.any(
+              (item) => item.scan.match.status == DrugMatchStatus.error,
+            ))
+              const KoreanText('일부 약은 식약처 검색을 완료하지 못했어요. 약 이름을 확인해 주세요.'),
+            TextButton.icon(
+              onPressed: _chooseAgain,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('다시 찍기'),
+            ),
+          ],
+        ),
+      ),
+      for (final item in _items) ...[
+        const SizedBox(height: 12),
+        _itemCard(item),
+      ],
+      const SizedBox(height: 20),
+      const SectionLabel('공통 처방 설정'),
+      ScheduleFields(
+        draft: _period,
+        showTimes: false,
+        showDosage: false,
+        onChanged: _edit,
+      ),
+      const Divider(),
+      SettingSwitch(
+        title: '약 묶음으로 함께 등록',
+        value: _asGroup,
+        onChanged: _selected.isEmpty
+            ? null
+            : (value) => _edit(() => _groupOverride = value),
+      ),
+      if (_asGroup) ...[
+        TextField(
+          controller: _groupName,
+          onChanged: (_) => _edit(),
+          decoration: const InputDecoration(labelText: '약 묶음 이름'),
+        ),
+        const SizedBox(height: 8),
+        KoreanText(
+          _commonTimes
+              ? '같은 복용 시간을 묶음의 공통 일정으로 저장해요.'
+              : '복용 시간이 달라 각 약에 개별 일정을 저장해요.',
+          style: const TextStyle(color: muted),
+        ),
+      ],
+    ];
+  }
+
+  Widget _itemCard(_ReviewItem item) {
+    final (status, color) = item.catalogued
+        ? ('식약처 매칭', blue)
+        : item.needsChoice
+        ? ('후보 확인 필요', Colors.brown)
+        : ('직접 입력 등록', muted);
+    final days = item.scan.parsed.days;
+    return SoftPanel(
+      key: ObjectKey(item),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Checkbox(
+                semanticLabel: '${Medication.name(item.drug)} 등록 선택',
+                value: item.included,
+                onChanged: (value) =>
+                    _edit(() => item.included = value == true),
+              ),
+              Expanded(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: PillAvatar(item.drug, size: 36),
+                  title: KoreanText(Medication.name(item.drug)),
+                  subtitle: KoreanText(
+                    status,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _chooseDrug(item),
+                ),
+              ),
+            ],
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: const Text('복용량 및 일정'),
+            subtitle: KoreanText(
+              [
+                if (item.schedule.dosage.isFinite && item.schedule.dosage > 0)
+                  '1회 ${Medication.quantity(item.schedule.dosage)}${item.unit}',
+                if (item.schedule.times.isNotEmpty)
+                  item.schedule.times.join(' · '),
+                if (days != null) '인식된 투약 일수 $days일',
+              ].join(' / '),
+            ),
+            children: [
+              if (item.scan.parsed.directions case final directions?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: KoreanText(directions),
+                ),
+              ScheduleFields(
+                draft: item.schedule,
+                unit: item.unit,
+                showPeriod: false,
+                onChanged: () => _edit(item.updateStock),
+                onUnitChanged: (unit) => _edit(() => item.unit = unit),
+              ),
+              SettingSwitch(
+                title: '남은 약 수량 관리',
+                value: item.trackStock,
+                onChanged: (value) => _edit(() => item.trackStock = value),
+              ),
+              if (item.trackStock)
+                TextField(
+                  controller: item.stock,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: '보유 수량',
+                    suffixText: item.unit,
+                  ),
+                  onChanged: (_) => _edit(() => item.stockEdited = true),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReviewItem {
+  _ReviewItem(this.scan)
+    : unit = scan.parsed.unit,
+      drug =
+          (scan.match.status == DrugMatchStatus.matched
+              ? scan.match.bestMatch
+              : null) ??
+          {'ITEM_NAME': scan.parsed.normalizedName},
+      schedule = ScheduleDraft({
+        'times': scan.parsed.suggestedTimes,
+        'dosage': scan.parsed.dosage,
+      }),
+      trackStock = scan.parsed.suggestedStock != null {
+    final count = scan.parsed.suggestedStock;
+    if (count != null) stock.text = Medication.quantity(count);
+  }
+
+  final PrescriptionScanItem scan;
+  final ScheduleDraft schedule;
+  final stock = TextEditingController();
+  Map<String, dynamic> drug;
+  String unit;
+  bool included = true, trackStock, stockEdited = false, choiceMade = false;
+
+  bool get catalogued => '${drug['ITEM_SEQ'] ?? ''}'.isNotEmpty;
+  bool get needsChoice => !choiceMade && scan.match.candidates.isNotEmpty;
+  num? get stockValue => num.tryParse(stock.text.trim());
+
+  void updateStock() {
+    final days = scan.parsed.days;
+    if (stockEdited ||
+        days == null ||
+        !schedule.dosage.isFinite ||
+        schedule.dosage <= 0) {
+      return;
+    }
+    final count = schedule.dosage * schedule.times.length * days;
+    if (count.isFinite) stock.text = Medication.quantity(count);
+  }
+
+  void dispose() => stock.dispose();
+}
+
+class _DrugChoiceSheet extends StatefulWidget {
+  const _DrugChoiceSheet({required this.item, required this.service});
+
+  final _ReviewItem item;
+  final PrescriptionScanService service;
+
+  @override
+  State<_DrugChoiceSheet> createState() => _DrugChoiceSheetState();
+}
+
+class _DrugChoiceSheetState extends State<_DrugChoiceSheet> {
+  late final _name = TextEditingController(
+    text: Medication.name(widget.item.drug),
+  );
+  List<Map<String, dynamic>>? _results;
+  String? _error;
+  bool _loading = false;
+  int _request = 0;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final input = _name.text.trim();
+    if (input.length < 2) return;
+    final request = ++_request;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await widget.service.searchDrugs(input);
+      if (mounted && request == _request) setState(() => _results = results);
+    } catch (_) {
+      if (mounted && request == _request) {
+        setState(() => _error = '검색에 연결하지 못했어요. 다시 시도해 주세요.');
+      }
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = _results ?? widget.item.scan.match.candidates;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .7,
+        maxChildSize: .95,
+        builder: (context, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+          children: [
+            const SectionLabel('약 정보 확인'),
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: '약 이름'),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _search(),
+              onChanged: (_) => setState(() {
+                _request++;
+                _error = null;
+                _loading = false;
+                _results = null;
+              }),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: _loading || _name.text.trim().length < 2
+                      ? null
+                      : _search,
+                  child: const Text('식약처에서 검색'),
+                ),
+                TextButton(
+                  onPressed: _name.text.trim().isEmpty
+                      ? null
+                      : () => Navigator.pop(context, {
+                          'ITEM_NAME': _name.text.trim(),
+                        }),
+                  child: const Text('이 이름으로 직접 입력'),
+                ),
+              ],
+            ),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error case final error?) InlineError(error),
+            if (options.isNotEmpty)
+              SectionLabel(_results == null ? '매칭 후보' : '검색 결과'),
+            if (_results?.isEmpty == true) const KoreanText('검색 결과가 없어요.'),
+            for (final option in options)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: PillAvatar(option, size: 32),
+                title: KoreanText(Medication.name(option)),
+                subtitle: KoreanText('${option['ENTP_NAME'] ?? ''}'),
+                onTap: () => Navigator.pop(context, option),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

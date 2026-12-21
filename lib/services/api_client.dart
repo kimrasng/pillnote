@@ -1,9 +1,12 @@
 import 'package:http/http.dart' as http;
+import 'package:pillnote/services/api/api_exception.dart';
 import 'package:pillnote/services/api/api_transport.dart';
+import 'package:pillnote/services/api/drug_match.dart';
 import 'package:pillnote/services/api/public_api_cache.dart';
 import 'package:pillnote/services/session_store.dart';
 
 export 'package:pillnote/services/api/api_exception.dart';
+export 'package:pillnote/services/api/drug_match.dart';
 
 /// Backend endpoints and response mappings. Request and authentication policy
 /// belong to ApiTransport, shared by every endpoint on this client.
@@ -143,6 +146,80 @@ class ApiClient {
         .map((item) => _legacyDrug(Map<String, dynamic>.from(item)))
         .toList();
   }
+
+  Future<List<DrugMatchResult>> matchDrugs(List<DrugMatchQuery> queries) async {
+    final results = <DrugMatchResult>[];
+    var useSearch = false;
+    const batchSize = 15;
+    for (var start = 0; start < queries.length; start += batchSize) {
+      final batch = queries.skip(start).take(batchSize).toList();
+      if (!useSearch) {
+        try {
+          final response = _asMap(
+            await _transport.request(
+              'POST',
+              '/v1/drugs/match',
+              body: {'queries': batch.map((query) => query.toJson()).toList()},
+            ),
+          );
+          final data = _dataList(response);
+          if (data.length != batch.length ||
+              data.indexed.any(
+                (entry) =>
+                    entry.$2['normalizedName'] !=
+                    batch[entry.$1].normalizedName,
+              )) {
+            throw const FormatException(
+              'Drug match results do not match the queries.',
+            );
+          }
+          results.addAll(
+            data.map(
+              (item) => DrugMatchResult(
+                status: DrugMatchStatus.fromApi(item['status']),
+                bestMatch: _matchedDrug(item['bestMatch']),
+                candidates: (item['candidates'] as List? ?? const [])
+                    .map(_matchedDrug)
+                    .nonNulls
+                    .toList(),
+              ),
+            ),
+          );
+          continue;
+        } on ApiException catch (error) {
+          if (error.statusCode != 404) rethrow;
+          useSearch = true;
+        }
+      }
+      for (final query in batch) {
+        results.add(await _matchWithSearch(query));
+      }
+    }
+    return results;
+  }
+
+  Future<DrugMatchResult> _matchWithSearch(DrugMatchQuery query) async {
+    try {
+      var candidates = await searchDrugs(query.normalizedName, limit: 5);
+      final fallback = query.fallbackName;
+      if (candidates.isEmpty && fallback != null && fallback.isNotEmpty) {
+        candidates = await searchDrugs(fallback, limit: 5);
+      }
+      if (candidates.isEmpty) {
+        return const DrugMatchResult(status: DrugMatchStatus.notFound);
+      }
+      // Legacy search provides no confidence ranking or strength comparison.
+      return DrugMatchResult(
+        status: DrugMatchStatus.ambiguous,
+        candidates: candidates,
+      );
+    } on ApiException {
+      return const DrugMatchResult(status: DrugMatchStatus.error);
+    }
+  }
+
+  static Map<String, dynamic>? _matchedDrug(Object? item) =>
+      item is Map ? _legacyDrug(Map<String, dynamic>.from(item)) : null;
 
   Future<Map<String, dynamic>> drugDetail(String itemSeq) async {
     final uri = _transport.uri('/v1/drugs/${Uri.encodeComponent(itemSeq)}');
