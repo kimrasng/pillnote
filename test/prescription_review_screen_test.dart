@@ -729,7 +729,9 @@ void main() {
       final detailCompleter = Completer<http.Response>();
       final service = PrescriptionScanService(
         picker: _Picker(),
-        gateway: _Ocr(() => [_line('타이레놀정500mg 1 3 3', .2)]),
+        gateway: _Ocr(
+          () => [_line('타이레놀정500mg 1 3 3', .2), _line('아목시실린캡슐 1 3 3', .3)],
+        ),
         api: _api((request) {
           if (request.url.path == '/v1/drugs/match') {
             return matchCompleter.future;
@@ -753,9 +755,9 @@ void main() {
       await tester.pump();
 
       // Preliminary items appear right away before /v1/drugs/match resolves.
-      expect(find.text('1개 약을 찾았어요'), findsOneWidget);
+      expect(find.text('2개 약을 찾았어요'), findsOneWidget);
       expect(find.text('타이레놀정500mg'), findsOneWidget);
-      expect(find.text('식약처 정보 확인 중...'), findsOneWidget);
+      expect(find.text('식약처 정보 확인 중...'), findsNWidgets(2));
 
       matchCompleter.complete(
         _json({
@@ -767,6 +769,7 @@ void main() {
                 {'itemSeq': 3, 'name': '타이레놀정500밀리그램', 'manufacturer': '제조사 C'},
               ],
             ),
+            _match('아목시실린캡슐'),
           ],
         }),
       );
@@ -777,10 +780,65 @@ void main() {
       expect(find.text('타이레놀정500밀리그램'), findsOneWidget);
       expect(find.text('식약처 매칭'), findsOneWidget);
       expect(find.text('제조사 C'), findsOneWidget);
-      expect(find.text('1개 약 한 번에 등록'), findsOneWidget);
+      expect(find.text('2개 약 한 번에 등록'), findsOneWidget);
+      expect(find.text('AI 정밀 분석'), findsOneWidget);
 
       detailCompleter.complete(_detail(3, '타이레놀정500밀리그램', '제조사 C'));
       await tester.pumpAndSettle();
+    },
+  );
+
+  test(
+    'single-drug local parse still calls AI so missed prescription drugs are recovered',
+    () async {
+      final postRequests = <String>[];
+      final service = PrescriptionScanService(
+        picker: _Picker(),
+        gateway: _Ocr(() => [_line('타이레놀정500mg 1 3 3', .2)]),
+        api: _api((request) {
+          postRequests.add(request.url.path);
+          expect(request.url.path, '/v1/prescriptions/parse');
+          return _json({
+            'data': {
+              'documentType': 'prescription',
+              'prescribedDate': null,
+              'items': [
+                {
+                  'rawName': '타이레놀정500mg',
+                  'normalizedName': '타이레놀정500mg',
+                  'dosage': 1,
+                  'timesPerDay': 3,
+                  'days': 3,
+                  'suggestedTimes': ['08:00', '13:00', '19:00'],
+                  'match': _match('타이레놀정500mg'),
+                },
+                {
+                  'rawName': '룩펠정',
+                  'normalizedName': '룩펠정',
+                  'dosage': 1,
+                  'timesPerDay': 3,
+                  'days': 3,
+                  'suggestedTimes': ['08:00', '13:00', '19:00'],
+                  'match': _match('룩펠정'),
+                },
+                {
+                  'rawName': '미오페닐정',
+                  'normalizedName': '미오페닐정',
+                  'dosage': 1,
+                  'timesPerDay': 3,
+                  'days': 3,
+                  'suggestedTimes': ['08:00', '13:00', '19:00'],
+                  'match': _match('미오페닐정'),
+                },
+              ],
+            },
+          });
+        }),
+      );
+
+      final items = await service.scan(_path);
+      expect(postRequests, ['/v1/prescriptions/parse']);
+      expect(items, hasLength(3));
     },
   );
 
@@ -790,12 +848,17 @@ void main() {
       final postRequests = <String>[];
       final service = PrescriptionScanService(
         picker: _Picker(),
-        gateway: _Ocr(() => [_line('이상한약정 1 3 3', .2)]),
+        gateway: _Ocr(
+          () => [_line('이상한약정 1 3 3', .2), _line('다른이상약정 1 3 3', .3)],
+        ),
         api: _api((request) {
           postRequests.add(request.url.path);
           if (request.url.path == '/v1/drugs/match') {
             return _json({
-              'data': [_match('이상한약정', status: 'not_found')],
+              'data': [
+                _match('이상한약정', status: 'not_found'),
+                _match('다른이상약정', status: 'not_found'),
+              ],
             });
           }
           expect(request.url.path, '/v1/prescriptions/parse');

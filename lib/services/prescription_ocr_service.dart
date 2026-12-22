@@ -91,13 +91,15 @@ class PrescriptionScanService {
 
   Future<List<PrescriptionScanItem>> scan(
     String path, {
+    bool forceRemoteAi = false,
     void Function(List<PrescriptionScanItem> items)? onPreliminary,
+    void Function()? onRemoteAi,
   }) async {
     final lines = await _gateway.recognizeText(path);
     if (lines.isEmpty) return const [];
 
     final local = _parser.parse(lines);
-    if (local.isHighConfidence) {
+    if (!forceRemoteAi && local.isHighConfidence) {
       onPreliminary?.call(_preliminaryItems(local.items));
       final matches = await _match(_queriesFor(local.items));
       final allNotFound = matches.every(
@@ -106,6 +108,7 @@ class PrescriptionScanService {
       if (allNotFound) {
         final redacted = PrescriptionRedactor.redact(lines);
         if (redacted.isNotEmpty) {
+          onRemoteAi?.call();
           final remote = await _parseRemotely(redacted);
           if (remote != null && remote.items.isNotEmpty) {
             unawaited(_prefetchDetails(remote.items));
@@ -123,6 +126,7 @@ class PrescriptionScanService {
 
     final redacted = PrescriptionRedactor.redact(lines);
     if (redacted.isNotEmpty) {
+      onRemoteAi?.call();
       final remote = await _parseRemotely(redacted);
       if (remote != null && (remote.items.isNotEmpty || local.items.isEmpty)) {
         unawaited(_prefetchDetails(remote.items));

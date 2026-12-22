@@ -63,27 +63,26 @@ class ParsedPrescription {
     required List<ParsedPrescriptionItem> items,
     this.prescribedDate,
     this.documentType = 'unknown',
+    this.hasUnparsedDrugHints = false,
   }) : items = List.unmodifiable(items);
 
   final List<ParsedPrescriptionItem> items;
   final DateTime? prescribedDate;
   final String documentType;
+  final bool hasUnparsedDrugHints;
 
-  /// True when the local parser extracted structured medications with
-  /// schedules complete enough to skip remote AI parsing.
+  /// True when the local parser extracted multiple structured medications with
+  /// complete schedules and no obvious unparsed drug clues left behind.
   bool get isHighConfidence {
-    if (items.isEmpty) return false;
-    var complete = 0;
+    if (items.length < 2 || hasUnparsedDrugHints) return false;
     for (final item in items) {
-      final hasAnySchedule =
-          item.dosage != null || item.timesPerDay != null || item.days != null;
-      if (!hasAnySchedule) return false;
-      if (item.timesPerDay != null &&
-          (item.dosage != null || item.days != null)) {
-        complete++;
+      if (item.dosage == null ||
+          item.timesPerDay == null ||
+          item.days == null) {
+        return false;
       }
     }
-    return complete * 4 >= items.length * 3;
+    return true;
   }
 }
 
@@ -183,19 +182,34 @@ class PrescriptionParser {
   ParsedPrescription parse(List<OcrTextLine> lines) {
     final upright = lines.where((line) => !_isRotated(line)).toList();
     final panels = _panels(upright);
-    if (panels.length < 2) return _parsePanel(upright);
-    final parsed = [for (final panel in panels) _parsePanel(panel)];
+    final ParsedPrescription result;
+    if (panels.length < 2) {
+      result = _parsePanel(upright);
+    } else {
+      final parsed = [for (final panel in panels) _parsePanel(panel)];
+      result = ParsedPrescription(
+        items: _mergeItems([for (final panel in parsed) panel.items]),
+        prescribedDate: parsed
+            .map((panel) => panel.prescribedDate)
+            .nonNulls
+            .firstOrNull,
+        documentType:
+            parsed.any((panel) => panel.documentType == 'prescription')
+            ? 'prescription'
+            : parsed.any((panel) => panel.documentType == 'pharmacy_bag')
+            ? 'pharmacy_bag'
+            : 'unknown',
+      );
+    }
+    final ediCodes = {
+      for (final line in upright)
+        for (final match in _edi.allMatches(line.text)) match[0]!,
+    };
     return ParsedPrescription(
-      items: _mergeItems([for (final panel in parsed) panel.items]),
-      prescribedDate: parsed
-          .map((panel) => panel.prescribedDate)
-          .nonNulls
-          .firstOrNull,
-      documentType: parsed.any((panel) => panel.documentType == 'prescription')
-          ? 'prescription'
-          : parsed.any((panel) => panel.documentType == 'pharmacy_bag')
-          ? 'pharmacy_bag'
-          : 'unknown',
+      items: result.items,
+      prescribedDate: result.prescribedDate,
+      documentType: result.documentType,
+      hasUnparsedDrugHints: ediCodes.length > result.items.length,
     );
   }
 
@@ -233,7 +247,8 @@ class PrescriptionParser {
       (regimen ?? globalDirections).addDirections(text);
     }
 
-    for (final row in rows) {
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
       final rowText = row.map((line) => line.text.trim()).join(' ');
       final compact = rowText.replaceAll(' ', '');
       isPrescription |= compact.contains('처방전') || compact.contains('교부번호');
@@ -246,6 +261,26 @@ class PrescriptionParser {
         columns = _TableColumns.fromHeader(row);
         isPrescription = true;
         continue;
+      }
+      if (i + 1 < rows.length) {
+        final next = rows[i + 1];
+        if (next.first._centerY - row.first._centerY <= .06) {
+          final combinedRow = [...row, ...next];
+          final combinedCompact = combinedRow
+              .map((line) => line.text.trim())
+              .join('')
+              .replaceAll(' ', '');
+          if (_TableColumns.isHeader(combinedCompact)) {
+            final wrappedColumns = _TableColumns.fromHeader(combinedRow);
+            if (wrappedColumns != null) {
+              finishItem();
+              columns = wrappedColumns;
+              isPrescription = true;
+              i++;
+              continue;
+            }
+          }
+        }
       }
       if (_private.hasMatch(rowText) ||
           _metadata.hasMatch(_descriptionText(rowText)) ||
@@ -435,10 +470,38 @@ class PrescriptionParser {
     }
     if (gapStart == null || gapEnd == null) return [lines];
     final split = (gapStart + gapEnd) / 2;
-    return [
-      lines.where((line) => line._centerX < split).toList(),
-      lines.where((line) => line._centerX >= split).toList(),
-    ];
+    // Never split across a prescription table header whose drug and schedule
+    // columns sit on opposite sides of the gap.
+    bool headerCrossesSplit(List<OcrTextLine> candidate) {
+      final cols = _TableColumns.fromHeader(candidate);
+      if (cols == null) return false;
+      final xs = cols.positions.values;
+      return xs.any((x) => x < split) && xs.any((x) => x >= split);
+    }
+
+    final fullRows = _rows(lines);
+    for (var i = 0; i < fullRows.length; i++) {
+      final row = fullRows[i];
+      if (headerCrossesSplit(row)) return [lines];
+      if (i + 1 < fullRows.length &&
+          fullRows[i + 1].first._centerY - row.first._centerY <= .06 &&
+          headerCrossesSplit([...row, ...fullRows[i + 1]])) {
+        return [lines];
+      }
+    }
+    final leftPanel = lines.where((line) => line._centerX < split).toList();
+    final rightPanel = lines.where((line) => line._centerX >= split).toList();
+    // Also refuse splitting a single prescription document whose right side
+    // contains only hospital info / numeric columns and no drugs or guidance.
+    final fullText = lines.map((l) => l.text.replaceAll(' ', '')).join();
+    if ((fullText.contains('처방전') || fullText.contains('교부번호')) &&
+        !leftPanel.any(
+          (l) => _TableColumns.isHeader(l.text.replaceAll(' ', '')),
+        ) &&
+        !rightPanel.any((l) => l.text.contains('복약안내'))) {
+      return [lines];
+    }
+    return [leftPanel, rightPanel];
   }
 
   static bool _sameDrug(ParsedPrescriptionItem a, ParsedPrescriptionItem b) {
@@ -695,7 +758,7 @@ class _TableColumns {
   final Map<String, double> positions;
 
   static final _headers = {
-    'drug': RegExp(r'의약품명|약품의?명칭|약품명|약품이름|약제명'),
+    'drug': RegExp(r'의약품명|약품의?명칭|처방의약품|의약품의|약품명|약품이름|약제명'),
     'dose': RegExp(r'1회투약량|투약량|1회량|복용량'),
     'frequency': RegExp(r'1일투여횟수|1일횟수|횟수'),
     'duration': RegExp(r'총투약일수|투약일수|총일수|일수'),
@@ -775,7 +838,15 @@ class _TableColumns {
       }
     }
     final rawName = PrescriptionParser._stripDrugDescription(name.join(' '));
-    if (!PrescriptionParser._looksLikeDrug(rawName)) return null;
+    final cleanedName = PrescriptionParser._cleanName(rawName);
+    final looksLikeTableDrug =
+        PrescriptionParser._looksLikeDrug(rawName) ||
+        (values.length >= 2 &&
+            !PrescriptionParser._isAppearanceDescription(rawName) &&
+            !PrescriptionParser._isNonDrugDescription(rawName) &&
+            !PrescriptionParser._metadata.hasMatch(rawName) &&
+            RegExp(r'[가-힣a-zA-Z]{2}').hasMatch(cleanedName));
+    if (!looksLikeTableDrug) return null;
     return _DrugRow(rawName)
       ..regimen.dosage = _positiveDouble(values['dose']?[1])
       ..regimen.unit = values['dose']?[2]

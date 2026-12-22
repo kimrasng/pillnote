@@ -57,7 +57,12 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   final _period = ScheduleDraft();
   List<_ReviewItem> _items = [];
   String? _path, _error;
-  bool _loading = true, _matching = false, _dirty = false, _saving = false;
+  bool _loading = true,
+      _matching = false,
+      _analyzingWithAi = false,
+      _usedRemoteAi = false,
+      _dirty = false,
+      _saving = false;
   bool? _groupOverride;
   int _loadGeneration = 0;
 
@@ -121,12 +126,17 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
             items[entry.$1].parsed.normalizedName,
       );
 
-  Future<void> _load({PrescriptionImageSource? source}) async {
+  Future<void> _load({
+    PrescriptionImageSource? source,
+    bool forceRemoteAi = false,
+  }) async {
     final generation = ++_loadGeneration;
     final previousError = _error;
     setState(() {
       _loading = true;
       _matching = false;
+      _analyzingWithAi = forceRemoteAi;
+      _usedRemoteAi = forceRemoteAi;
       _error = null;
     });
     try {
@@ -146,10 +156,18 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       var showedPreliminary = false;
       final items = await widget.service.scan(
         _path!,
+        forceRemoteAi: forceRemoteAi,
         onPreliminary: (preliminary) {
           if (!mounted || generation != _loadGeneration) return;
           showedPreliminary = true;
           setState(() => _replaceItems(preliminary, matching: true));
+        },
+        onRemoteAi: () {
+          if (!mounted || generation != _loadGeneration) return;
+          setState(() {
+            _analyzingWithAi = true;
+            _usedRemoteAi = true;
+          });
         },
       );
       if (!mounted || generation != _loadGeneration) return;
@@ -188,6 +206,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         setState(() {
           _loading = false;
           _matching = false;
+          _analyzingWithAi = false;
         });
       }
     }
@@ -341,11 +360,19 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
 
   List<Widget> _content() {
     if (_loading) {
-      return const [
-        SizedBox(height: 40),
-        Center(child: CircularProgressIndicator(semanticsLabel: '처방전 인식 중')),
-        SizedBox(height: 16),
-        Center(child: KoreanText('처방전에서 약과 복약안내를 분석하고 있어요...')),
+      return [
+        const SizedBox(height: 40),
+        const Center(
+          child: CircularProgressIndicator(semanticsLabel: '처방전 인식 중'),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: KoreanText(
+            _analyzingWithAi
+                ? 'AI로 처방전을 정밀 분석하고 있어요...'
+                : '처방전에서 약과 복약안내를 분석하고 있어요...',
+          ),
+        ),
       ];
     }
     if (_error case final error?) {
@@ -391,10 +418,21 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
                   (item) => item.scan.match.status == DrugMatchStatus.error,
                 ))
               const KoreanText('일부 약은 식약처 검색을 완료하지 못했어요. 약 이름을 확인해 주세요.'),
-            TextButton.icon(
-              onPressed: _chooseAgain,
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('다시 찍기'),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: _chooseAgain,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('다시 찍기'),
+                ),
+                if (!_matching && !_usedRemoteAi && _path != null)
+                  TextButton.icon(
+                    onPressed: () => _load(forceRemoteAi: true),
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    label: const Text('AI 정밀 분석'),
+                  ),
+              ],
             ),
           ],
         ),

@@ -123,6 +123,159 @@ void main() {
     expect(parsed.isHighConfidence, isFalse);
   });
 
+  test(
+    'does not split a standard Korean prescription with wrapped headers',
+    () {
+      final parsed = parser.parse([
+        OcrTextLine(
+          text: '처방전 (환자보관용)',
+          left: .05,
+          top: .04,
+          right: .42,
+          bottom: .07,
+        ),
+        OcrTextLine(
+          text: '교부번호 제00123호',
+          left: .05,
+          top: .09,
+          right: .42,
+          bottom: .11,
+        ),
+        OcrTextLine(
+          text: '환자성명 홍길동',
+          left: .05,
+          top: .13,
+          right: .42,
+          bottom: .15,
+        ),
+        OcrTextLine(
+          text: '주민등록번호 900101-1******',
+          left: .05,
+          top: .17,
+          right: .42,
+          bottom: .19,
+        ),
+        OcrTextLine(
+          text: '질병분류기호 J069',
+          left: .05,
+          top: .21,
+          right: .42,
+          bottom: .23,
+        ),
+        OcrTextLine(
+          text: '의료기관명칭 가나다내과',
+          left: .50,
+          top: .09,
+          right: .92,
+          bottom: .11,
+        ),
+        OcrTextLine(
+          text: '전화번호 032-000-0000',
+          left: .50,
+          top: .13,
+          right: .92,
+          bottom: .15,
+        ),
+        OcrTextLine(
+          text: '팩스번호 032-000-0001',
+          left: .50,
+          top: .17,
+          right: .92,
+          bottom: .19,
+        ),
+        OcrTextLine(
+          text: '처방의료인 성명 김의사',
+          left: .50,
+          top: .21,
+          right: .92,
+          bottom: .23,
+        ),
+        OcrTextLine(
+          text: '면허종별 의사 면허번호',
+          left: .50,
+          top: .25,
+          right: .92,
+          bottom: .27,
+        ),
+        // Wrapped two-line table header spanning both sides of x = 0.46
+        OcrTextLine(
+          text: '처방 의약품의',
+          left: .06,
+          top: .31,
+          right: .42,
+          bottom: .33,
+        ),
+        OcrTextLine(text: '1회', left: .50, top: .31, right: .58, bottom: .33),
+        OcrTextLine(text: '1일', left: .61, top: .31, right: .69, bottom: .33),
+        OcrTextLine(text: '총', left: .72, top: .31, right: .79, bottom: .33),
+        OcrTextLine(text: '용법', left: .82, top: .31, right: .94, bottom: .33),
+        OcrTextLine(text: '명칭', left: .06, top: .34, right: .42, bottom: .36),
+        OcrTextLine(text: '투약량', left: .50, top: .34, right: .58, bottom: .36),
+        OcrTextLine(text: '투여횟수', left: .61, top: .34, right: .69, bottom: .36),
+        OcrTextLine(text: '투약일수', left: .72, top: .34, right: .79, bottom: .36),
+        OcrTextLine(
+          text: '643301230 룩펠정',
+          left: .06,
+          top: .40,
+          right: .42,
+          bottom: .42,
+        ),
+        OcrTextLine(text: '1', left: .52, top: .40, right: .56, bottom: .42),
+        OcrTextLine(text: '3', left: .63, top: .40, right: .67, bottom: .42),
+        OcrTextLine(text: '3', left: .74, top: .40, right: .78, bottom: .42),
+        OcrTextLine(
+          text: '식후 30분',
+          left: .82,
+          top: .40,
+          right: .94,
+          bottom: .42,
+        ),
+        OcrTextLine(
+          text: '654001120 미오페닐정',
+          left: .06,
+          top: .46,
+          right: .42,
+          bottom: .48,
+        ),
+        OcrTextLine(text: '1', left: .52, top: .46, right: .56, bottom: .48),
+        OcrTextLine(text: '3', left: .63, top: .46, right: .67, bottom: .48),
+        OcrTextLine(text: '3', left: .74, top: .46, right: .78, bottom: .48),
+        // Drug without a Korean form suffix inside the table
+        OcrTextLine(text: '뮤코스타', left: .06, top: .52, right: .42, bottom: .54),
+        OcrTextLine(text: '1', left: .52, top: .52, right: .56, bottom: .54),
+        OcrTextLine(text: '3', left: .63, top: .52, right: .67, bottom: .54),
+        OcrTextLine(text: '3', left: .74, top: .52, right: .78, bottom: .54),
+        OcrTextLine(
+          text: '조제 시 참고사항',
+          left: .50,
+          top: .65,
+          right: .92,
+          bottom: .67,
+        ),
+        OcrTextLine(
+          text: '사용기간 교부일부터 3일',
+          left: .50,
+          top: .70,
+          right: .92,
+          bottom: .72,
+        ),
+      ]);
+
+      expect(parsed.documentType, 'prescription');
+      expect(parsed.isHighConfidence, isTrue);
+      expect(parsed.items.map((item) => item.normalizedName), [
+        '룩펠정',
+        '미오페닐정',
+        '뮤코스타',
+      ]);
+      for (final item in parsed.items) {
+        expect(item.dosage, 1);
+        expect(item.timesPerDay, 3);
+        expect(item.days, 3);
+      }
+    },
+  );
+
   test('reads dose and frequency written without a leading "1일"', () {
     final parsed = parser.parse([
       OcrTextLine(text: '알리코프정', left: .5, top: .1, right: .6, bottom: .12),
