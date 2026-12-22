@@ -3,7 +3,9 @@ import 'package:pillnote/domain/prescription_parser.dart';
 /// Removes known sensitive fields from OCR text before remote parsing.
 abstract final class PrescriptionRedactor {
   static final _residentNumber = RegExp(
-    r'\d{6}\s*[-–]\s*(?:[1-4]\d{6}|[1-4]\*+)(?![\d*])',
+    r'\d{6}\s*[-–]\s*(?:[1-4]\d{6}|[1-4]\*+)(?![\d*])|'
+    // Birth date and the first digit alone, as printed beside a patient name.
+    r'(?<!\d)\d{6}\s*[-–]\s*[1-4](?![\d*])',
   );
   static final _phone = RegExp(
     r'(?<!\d)(?:\+?82[\s.-]*\(?0?\d{1,2}\)?[\s.-]*|\(?0\d{1,2}[\s.)-]+)'
@@ -14,15 +16,18 @@ abstract final class PrescriptionRedactor {
     r'[\w.!#$%&\x27*+/=?^`{|}~-]+\s*@\s*(?:[\w-]+\s*\.\s*)+[a-z]{2,}\b',
     caseSensitive: false,
   );
-  static const _patientLabel = r'(?:환자\s*성명|환자\s*명|성명|수진자|환자)';
+  static const _patientLabel =
+      r'(?:환\s*자\s*성\s*명|환\s*자\s*명|환\s*자\s*정\s*보|성\s*명|수진자|환\s*자)';
   static const _diseaseLabel = r'(?:질병\s*분류\s*기호|상병\s*코드)';
   static const _labelSeparator = r'(?:\s*[:：]\s*|\s+)';
   static const _name =
       r'[가-힣\u3400-\u9fff]{2,}|[a-zA-Z]+(?:[\x27-][a-zA-Z]+|\s+[a-zA-Z]+)*';
   static const _code = r'[A-Z]\d{2}[A-Z]?(?:\.\d{1,4})?\b';
   static const _codes = '$_code(?:\\s*(?:[,/·]\\s*)?$_code)*';
+  // Age, sex or birth digits printed in brackets right after the name.
+  static const _patientDetail = r'(?:\s*[(（][\d\s\-–/*세만남여성]{1,30}[)）])';
   static final _patient = RegExp(
-    '(?<![가-힣])($_patientLabel$_labelSeparator)(?:$_name)',
+    '(?<![가-힣])($_patientLabel$_labelSeparator)(?:$_name)$_patientDetail?',
   );
   static final _disease = RegExp(
     '(?<![가-힣])($_diseaseLabel$_labelSeparator)$_codes',

@@ -57,6 +57,17 @@ void main() {
     ]);
   });
 
+  test('masks the name with its birth digits, age and sex', () {
+    final result = PrescriptionRedactor.redact([
+      _line('환 자성명 홍길동(010101-3)', .1),
+      _line('• 환자정보 : 홍길동(만17세/남)', .2),
+      _line('환자명: 홍길동 타이레놀정500mg(1정)', .3),
+    ]);
+
+    // Rows left with only a label are dropped, so the name never leaves.
+    expect(result.map((line) => line.text), ['환자명: [환자] 타이레놀정500mg(1정)']);
+  });
+
   test(
     'masks values recognized in a separate cell to the right of a label',
     () {

@@ -74,6 +74,9 @@ class PrescriptionParser {
   const PrescriptionParser();
 
   static final _edi = RegExp(r'[[\(]?\b\d{9}\b[\]\)]?');
+  // Salt and extended-release suffixes that name a drug without a dosage form.
+  static final _nameSuffix = RegExp(r'(?:염산염|염산|이알)(?=$|[\s\d(\[·])');
+  static final _trailingSalt = RegExp(r'(?:염산염?|이알)$');
   static final _strength = RegExp(
     r'(\d+(?:\.\d+)?)\s*(밀리그램|마이크로그램|밀리리터|그램|mcg|μg|µg|㎍|mg|㎎|ml|㎖|g|%)',
     caseSensitive: false,
@@ -88,14 +91,18 @@ class PrescriptionParser {
     r'\b01[016789]\d{7,8}\b|https?://|www\.|[\w.]+@[\w.-]+\.[a-z]{2,}',
     caseSensitive: false,
   );
+  static const _metadataLabels =
+      r'^(?:[※*\s]*)(?:처방전|교부번호|교부일자|처방일자|발행일|환자|성명|주민등록|생년월일|'
+      r'의료기관|질병분류|조제\s*시\s*참고|사용기간|본인부담|합계|총액|약제비|'
+      r'조제일자|영수증|보관방법|주소|전화|팩스|약국명|금액|'
+      r'대표자|사업자|보험|건강보험|연락처|약품\s*코드|약봉투|병원정보|환자정보|조제약사)';
   static final _metadata = RegExp(
-    r'^(?:[※*\s]*)(?:처방전|교부번호|교부일자|처방일자|발행일|환자|성명|주민등록|생년월일|'
-    r'의료기관|질병분류|조제\s*시\s*참고|사용기간|본인부담|합계|총액|약제비|'
-    r'조제일자|영수증|보관방법|주소|전화|팩스|약국명|금액|'
-    r'대표자|사업자|보험|건강보험|연락처|약품\s*코드|약봉투)'
+    '$_metadataLabels'
     r'|(?:병원|의원|약국|보건소)(?:\s|$)|(?:대로|로|길)\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:번지)?(?:\s|$)'
     r'|\d[\d,]*\s*원(?:\s|$)',
   );
+  // OCR often inserts spaces inside Korean labels such as "환 자성명".
+  static final _compactMetadata = RegExp(_metadataLabels);
   static final _guidanceLabel = RegExp(
     r'^[\s•·※*\-\[(]*(복약\s*안내|복약\s*지도|용법|복용\s*(?:방법|안내|시간|법)|투약\s*안내)'
     r'(?=$|[\s:\]\)\d：])\s*[\]\)]?\s*[:：]?\s*',
@@ -117,12 +124,14 @@ class PrescriptionParser {
   );
   static final _efficacy = RegExp(
     r'^[\s•·※*\-\[(]*(?:효능|효과)|(?:치료|억제|조절|개선|완화|보호)제(?=$|[\s)\].,:])|'
-    r'해열|진해\s*거담제|항생제|소화제|항히스타민제|소염\s*진통제|근이완제|에\s*사용|증상\s*완화',
+    r'해열|진해\s*거담제|항생제|소화제|항히스타민제|소염\s*진통제|근이완제|에\s*사용|증상\s*완화|'
+    r'진통제|콧물약|감기약|기침약',
   );
   static final _caution = RegExp(r'복용\s*시|주의|졸음|음주|어지러움');
-  static final _sentence = RegExp(r'하세요|십시오|있습니다|됩니다');
+  static final _sentence = RegExp(r'하세요|십시오|있습니다|됩니다|합니다|이란');
   static final _frequency = RegExp(
-    r'(?:1\s*일|하루(?:에)?|매일|일)\s*(\d+)\s*(?:회|번)|(\d+)\s*회\s*/\s*일',
+    r'(?:1\s*일|하루(?:에)?|매일|일)\s*(\d+)\s*(?:회|번)|(\d+)\s*회\s*/\s*일|'
+    r'(?<=씩)\s*(\d+)\s*(?:회|번)',
   );
   static final _dose = RegExp(
     r'1\s*회\s*(?:당\s*)?(\d+(?:\.\d+)?)(?![\d.]|\s*일)\s*(캡슐|정|포|ml|회)?(?:\s*씩)?'
@@ -145,7 +154,8 @@ class PrescriptionParser {
     caseSensitive: false,
   );
   static final _tableTail = RegExp(
-    r'\s+(\d+(?:\.\d+)?)\s*(정|캡슐|포|mL|회)?\s+(\d+)\s*(?:회)?(?:\s+(\d+)\s*(?:일)?)?\s*$',
+    r'\s+(\d+(?:\.\d+)?)\s*(정|캡슐|포|mL|회)?\s+(\d+)\s*(?:회)?(?:\s+(\d+)\s*(?:일)?)?'
+    r'(?:\s+\d+(?:\.\d+)?)?\s*$',
     caseSensitive: false,
   );
   static final _date = RegExp(
@@ -154,7 +164,32 @@ class PrescriptionParser {
   );
 
   ParsedPrescription parse(List<OcrTextLine> lines) {
+    final upright = lines.where((line) => !_isRotated(line)).toList();
+    final panels = _panels(upright);
+    if (panels.length < 2) return _parsePanel(upright);
+    final parsed = [for (final panel in panels) _parsePanel(panel)];
+    return ParsedPrescription(
+      items: _mergeItems([for (final panel in parsed) panel.items]),
+      prescribedDate: parsed
+          .map((panel) => panel.prescribedDate)
+          .nonNulls
+          .firstOrNull,
+      documentType: parsed.any((panel) => panel.documentType == 'prescription')
+          ? 'prescription'
+          : parsed.any((panel) => panel.documentType == 'pharmacy_bag')
+          ? 'pharmacy_bag'
+          : 'unknown',
+    );
+  }
+
+  ParsedPrescription _parsePanel(List<OcrTextLine> lines) {
     final rows = _rows(lines);
+    // A tick-box summary ("식후30분 / 식전30분 / 식후즉시") closes the bag and
+    // everything from its top edge down applies to every drug.
+    final boxTop = rows
+        .where((row) => _hasMealChoices(row.map((l) => l.text).join(' ')))
+        .map((row) => row.map((line) => line.top).reduce(math.min))
+        .fold<double?>(null, (a, b) => a == null ? b : math.min(a, b));
     final items = <String, _DrugRow>{};
     _TableColumns? columns;
     _DrugRow? pending;
@@ -196,8 +231,17 @@ class PrescriptionParser {
         continue;
       }
       if (_private.hasMatch(rowText) ||
-          _metadata.hasMatch(_descriptionText(rowText))) {
+          _metadata.hasMatch(_descriptionText(rowText)) ||
+          _compactMetadata.hasMatch(_descriptionText(compact))) {
         finishItem();
+        continue;
+      }
+      if (boxTop != null && row.first._centerY >= boxTop) {
+        finishItem();
+        inGlobalGuidance = true;
+        final summary = _resolveMealChoice(rowText);
+        globalDirections.mealChoice ??= _mealTiming.firstMatch(summary)?[0];
+        if (_findRegimen(summary) != null) addDirections(summary);
         continue;
       }
 
@@ -309,7 +353,132 @@ class PrescriptionParser {
     return RegExp(r'[가-힣a-zA-Z]{2}').hasMatch(name.replaceAll(_strength, '')) &&
         (_edi.hasMatch(text) ||
             _form.hasMatch(name) ||
+            _nameSuffix.hasMatch(name) ||
             _strength.hasMatch(name));
+  }
+
+  // Printed vertically along a bag edge; its tall box would merge every row.
+  static bool _isRotated(OcrTextLine line) =>
+      line.text.trim().length >= 6 &&
+      line._height > (line.right - line.left) * 1.5;
+
+  static final _mealTiming = RegExp(
+    r'(?:매\s*)?식(?:\s*사)?\s*(?:직후|전|후)(?:\s*\d+\s*분)?|식후\s*즉시',
+  );
+
+  static final _mealChoices = RegExp(
+    r'(?:[☑☒☐□✓✔]|(?<!\d)[VvDdOo014])?\s*(식후\s*30\s*분|식전\s*30\s*분|식후\s*즉시)',
+  );
+
+  /// Keeps the single ticked choice of "식후30분 / 식전30분 / 식후즉시", or none
+  /// when the tick cannot be told apart.
+  static bool _hasMealChoices(String text) =>
+      _mealChoices
+          .allMatches(text)
+          .map((choice) => choice[1]!.replaceAll(' ', ''))
+          .toSet()
+          .length >
+      1;
+
+  static String _resolveMealChoice(String text) {
+    final choices = _mealChoices.allMatches(text).toList();
+    if (!_hasMealChoices(text)) return text;
+    final ticked = choices
+        .where((choice) => RegExp(r'^[☑☒✓✔Vv14]').hasMatch(choice[0]!))
+        .toList();
+    final rest = text
+        .replaceAll(_mealChoices, ' ')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    return ticked.length == 1
+        ? '${rest.trim()} ${ticked.single[1]!.replaceAll(' ', '')}'
+        : rest.trim();
+  }
+
+  /// Splits side-by-side layouts (receipt beside the drug guide) at the
+  /// widest vertical gap that no text crosses.
+  static List<List<OcrTextLine>> _panels(List<OcrTextLine> lines) {
+    bool substantial(OcrTextLine line) => line.text.trim().length >= 4;
+    if (lines.where(substantial).length < 16) return [lines];
+    final sorted = [...lines]..sort((a, b) => a.left.compareTo(b.left));
+    var edge = sorted.first.right;
+    double? gapStart, gapEnd;
+    for (final line in sorted.skip(1)) {
+      if (line.left > edge &&
+          line.left - edge > (gapEnd ?? 0) - (gapStart ?? 0)) {
+        final left = lines.where((l) => l.right <= edge).toList();
+        final right = lines.where((l) => l.left >= line.left).toList();
+        if (left.where(substantial).length >= 8 &&
+            right.where(substantial).length >= 8 &&
+            line.left - edge >= .015) {
+          gapStart = edge;
+          gapEnd = line.left;
+        }
+      }
+      edge = math.max(edge, line.right);
+    }
+    if (gapStart == null || gapEnd == null) return [lines];
+    final split = (gapStart + gapEnd) / 2;
+    return [
+      lines.where((line) => line._centerX < split).toList(),
+      lines.where((line) => line._centerX >= split).toList(),
+    ];
+  }
+
+  static bool _sameDrug(ParsedPrescriptionItem a, ParsedPrescriptionItem b) {
+    String key(ParsedPrescriptionItem item) =>
+        item.normalizedName.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    final x = key(a), y = key(b);
+    return x == y ||
+        (math.min(x.length, y.length) >= 4 &&
+            (x.startsWith(y) || y.startsWith(x)));
+  }
+
+  static int _fieldCount(ParsedPrescriptionItem item) =>
+      [item.dosage, item.timesPerDay, item.days].nonNulls.length;
+
+  /// Combines the same drug read from several panels. Values come from the
+  /// panel that read more fields, and gaps are filled from the others.
+  static List<ParsedPrescriptionItem> _mergeItems(
+    List<List<ParsedPrescriptionItem>> panels,
+  ) {
+    final merged = <ParsedPrescriptionItem>[];
+    for (final panel in panels) {
+      for (final item in panel) {
+        final index = merged.indexWhere((other) => _sameDrug(other, item));
+        if (index < 0) {
+          merged.add(item);
+          continue;
+        }
+        final prior = merged[index];
+        final better =
+            _fieldCount(item) > _fieldCount(prior) ||
+                (_fieldCount(item) == _fieldCount(prior) &&
+                    item.directions != null &&
+                    prior.directions == null)
+            ? item
+            : prior;
+        final other = identical(better, item) ? prior : item;
+        final named = item.normalizedName.length > prior.normalizedName.length
+            ? item
+            : prior;
+        merged[index] = ParsedPrescriptionItem(
+          rawName: named.rawName,
+          normalizedName: named.normalizedName,
+          fallbackName: named.fallbackName,
+          strength: named.strength ?? other.strength,
+          form: named.form ?? other.form,
+          unit: better.dosage != null ? better.unit : other.unit,
+          dosage: better.dosage ?? other.dosage,
+          timesPerDay: better.timesPerDay ?? other.timesPerDay,
+          days: better.days ?? other.days,
+          suggestedTimes: better.suggestedTimes.isNotEmpty
+              ? better.suggestedTimes
+              : other.suggestedTimes,
+          directions: better.directions ?? other.directions,
+        );
+      }
+    }
+    return merged;
   }
 
   static String _descriptionText(String text) => text.replaceFirst(
@@ -393,7 +562,7 @@ class PrescriptionParser {
   }
 
   static String _cleanName(String text) => text
-      .replaceFirst(RegExp(r'^\s*(?:\d{1,2}[.)]|[①-⑳•·\-])\s*'), '')
+      .replaceFirst(RegExp(r'^\s*(?:\d{1,2}[.)]|[①-⑳•·+\-])\s*'), '')
       .replaceAll(_edi, ' ')
       .replaceAllMapped(
         RegExp(r'[\[(]([^\])]+)[\])]'),
@@ -577,6 +746,7 @@ class _Regimen {
   double? dosage;
   String? unit;
   int? timesPerDay, days;
+  String? mealChoice;
   final _directions = <String>[];
 
   String get directions => _directions.join(' ');
@@ -591,6 +761,8 @@ class _Regimen {
         .replaceFirst(PrescriptionParser._guidanceLabel, '')
         .replaceFirst(RegExp(r'^[\s•※*\-]+'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
+        // Icon captions beside a guidance cell are sometimes read as numbers.
+        .replaceFirst(RegExp(r'\s\d{3,}$'), '')
         .trim();
     if (cleaned.isEmpty) return;
     final frequency = PrescriptionParser._frequency.firstMatch(cleaned);
@@ -602,7 +774,9 @@ class _Regimen {
       dosage = halfTablet ? .5 : _positiveDouble(dose[1] ?? dose[3]);
       unit = halfTablet ? '정' : dose[2] ?? dose[4];
     }
-    timesPerDay ??= _positiveInt(frequency?[1] ?? frequency?[2]);
+    timesPerDay ??= _positiveInt(
+      frequency?[1] ?? frequency?[2] ?? frequency?[3],
+    );
     final duration = PrescriptionParser._duration.firstMatch(
       cleaned.replaceAll(PrescriptionParser._date, ' '),
     );
@@ -625,7 +799,10 @@ class _DrugRow {
     final fallback = normalized
         .replaceAll(PrescriptionParser._strength, '')
         .trim();
-    final form = PrescriptionParser._form.allMatches(normalized).lastOrNull?[1];
+    // A trailing salt such as "염산" is not the powder form "산".
+    final form = PrescriptionParser._trailingSalt.hasMatch(normalized)
+        ? null
+        : PrescriptionParser._form.allMatches(normalized).lastOrNull?[1];
     final localTimes = regimen.explicitTimes;
     final globalTimes = global.explicitTimes;
     final localCount =
@@ -640,9 +817,13 @@ class _DrugRow {
               (localCount == null || globalTimes.length == localCount)
         ? globalTimes
         : PrescriptionParser._defaultTimes(count);
+    final meal = global.mealChoice;
     final directions = regimen.directions.isEmpty
         ? global.directions
-        : regimen.directions;
+        : meal == null ||
+              PrescriptionParser._mealTiming.hasMatch(regimen.directions)
+        ? regimen.directions
+        : '${regimen.directions} $meal';
     final unit = regimen.unit ?? (regimen.dosage == null ? global.unit : null);
     return ParsedPrescriptionItem(
       rawName: name,
