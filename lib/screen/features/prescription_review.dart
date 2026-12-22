@@ -57,8 +57,9 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   final _period = ScheduleDraft();
   List<_ReviewItem> _items = [];
   String? _path, _error;
-  bool _loading = true, _dirty = false, _saving = false;
+  bool _loading = true, _matching = false, _dirty = false, _saving = false;
   bool? _groupOverride;
+  int _loadGeneration = 0;
 
   List<_ReviewItem> get _selected =>
       _items.where((item) => item.included).toList();
@@ -90,16 +91,48 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     super.dispose();
   }
 
+  void _replaceItems(
+    List<PrescriptionScanItem> items, {
+    required bool matching,
+  }) {
+    final now = (widget.now ?? DateTime.now)();
+    final maxDays = items
+        .map((item) => item.parsed.days ?? 0)
+        .fold(0, (a, b) => a > b ? a : b);
+    for (final item in _items) {
+      item.dispose();
+    }
+    _items = items.map(_ReviewItem.new).toList();
+    _groupOverride = null;
+    _groupName.text = '${now.month}월 ${now.day}일 처방약';
+    _period.start = DateUtils.dateOnly(now);
+    final duration = maxDays > 0 ? maxDays : 3;
+    _period.end = DateTime(now.year, now.month, now.day + duration - 1);
+    _dirty = false;
+    _loading = false;
+    _matching = matching;
+  }
+
+  bool _matchesPreliminary(List<PrescriptionScanItem> items) =>
+      _items.length == items.length &&
+      _items.indexed.every(
+        (entry) =>
+            entry.$2.scan.parsed.normalizedName ==
+            items[entry.$1].parsed.normalizedName,
+      );
+
   Future<void> _load({PrescriptionImageSource? source}) async {
+    final generation = ++_loadGeneration;
     final previousError = _error;
     setState(() {
       _loading = true;
+      _matching = false;
       _error = null;
     });
     try {
       if (source != null) {
         final selected = await widget.service.pickImage(source);
-        if (!mounted) return;
+        if (!mounted || generation != _loadGeneration) return;
         if (selected == null) {
           if (_path == null && previousError == null) {
             Navigator.pop(context);
@@ -110,26 +143,28 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         }
         _path = selected;
       }
-      final items = await widget.service.scan(_path!);
-      if (!mounted) return;
-      final now = (widget.now ?? DateTime.now)();
-      final maxDays = items
-          .map((item) => item.parsed.days ?? 0)
-          .fold(0, (a, b) => a > b ? a : b);
+      var showedPreliminary = false;
+      final items = await widget.service.scan(
+        _path!,
+        onPreliminary: (preliminary) {
+          if (!mounted || generation != _loadGeneration) return;
+          showedPreliminary = true;
+          setState(() => _replaceItems(preliminary, matching: true));
+        },
+      );
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        for (final item in _items) {
-          item.dispose();
+        if (showedPreliminary && _matchesPreliminary(items)) {
+          for (final (index, item) in items.indexed) {
+            _items[index].applyMatch(item);
+          }
+          _matching = false;
+        } else {
+          _replaceItems(items, matching: false);
         }
-        _items = items.map(_ReviewItem.new).toList();
-        _groupOverride = null;
-        _groupName.text = '${now.month}월 ${now.day}일 처방약';
-        _period.start = DateUtils.dateOnly(now);
-        final duration = maxDays > 0 ? maxDays : 3;
-        _period.end = DateTime(now.year, now.month, now.day + duration - 1);
-        _dirty = false;
       });
     } on PlatformException catch (error) {
-      if (mounted) {
+      if (mounted && generation == _loadGeneration) {
         setState(() {
           _error = switch (error.code) {
             'camera_access_denied' || 'camera_access_restricted' =>
@@ -145,9 +180,16 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = '사진을 처리하지 못했어요. 다시 시도해 주세요.');
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _error = '사진을 처리하지 못했어요. 다시 시도해 주세요.');
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() {
+          _loading = false;
+          _matching = false;
+        });
+      }
     }
   }
 
@@ -287,9 +329,11 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       ),
       bottomNavigationBar: !_loading && _error == null && _items.isNotEmpty
           ? BottomAction(
-              label: '${_selected.length}개 약 한 번에 등록',
-              onPressed: _selected.isEmpty ? null : _save,
-              busy: _saving,
+              label: _matching
+                  ? '약 정보 확인 중...'
+                  : '${_selected.length}개 약 한 번에 등록',
+              onPressed: _matching || _selected.isEmpty ? null : _save,
+              busy: _saving || _matching,
             )
           : null,
     ),
@@ -337,10 +381,15 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionLabel('${_items.length}개 약을 찾았어요'),
-            const KoreanText('인식 결과를 꼭 확인한 뒤 등록해 주세요.'),
-            if (_items.any(
-              (item) => item.scan.match.status == DrugMatchStatus.error,
-            ))
+            KoreanText(
+              _matching
+                  ? '식약처 약품 정보를 확인하고 있어요. 일정은 지금 바로 수정할 수 있어요.'
+                  : '인식 결과를 꼭 확인한 뒤 등록해 주세요.',
+            ),
+            if (!_matching &&
+                _items.any(
+                  (item) => item.scan.match.status == DrugMatchStatus.error,
+                ))
               const KoreanText('일부 약은 식약처 검색을 완료하지 못했어요. 약 이름을 확인해 주세요.'),
             TextButton.icon(
               onPressed: _chooseAgain,
@@ -391,6 +440,8 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   Widget _itemCard(_ReviewItem item) {
     final (status, color) = item.catalogued
         ? ('식약처 매칭', blue)
+        : _matching && !item.choiceMade
+        ? ('식약처 정보 확인 중...', muted)
         : item.needsChoice
         ? ('후보 확인 필요', Colors.brown)
         : ('직접 입력 등록', muted);
@@ -521,12 +572,21 @@ class _ReviewItem {
     if (count != null) stock.text = Medication.quantity(count);
   }
 
-  final PrescriptionScanItem scan;
+  PrescriptionScanItem scan;
   final ScheduleDraft schedule;
   final stock = TextEditingController();
   Map<String, dynamic> drug;
   String unit;
   bool included = true, trackStock, stockEdited = false, choiceMade = false;
+
+  void applyMatch(PrescriptionScanItem updated) {
+    scan = updated;
+    if (!choiceMade &&
+        updated.match.status == DrugMatchStatus.matched &&
+        updated.match.bestMatch != null) {
+      drug = updated.match.bestMatch!;
+    }
+  }
 
   bool get catalogued => '${drug['ITEM_SEQ'] ?? ''}'.isNotEmpty;
   bool get needsChoice => !choiceMade && scan.match.candidates.isNotEmpty;

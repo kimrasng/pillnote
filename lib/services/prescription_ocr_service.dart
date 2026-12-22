@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -87,42 +89,82 @@ class PrescriptionScanService {
   Future<String?> pickImage(PrescriptionImageSource source) =>
       _picker.pickImage(source);
 
-  Future<List<PrescriptionScanItem>> scan(String path) async {
+  Future<List<PrescriptionScanItem>> scan(
+    String path, {
+    void Function(List<PrescriptionScanItem> items)? onPreliminary,
+  }) async {
     final lines = await _gateway.recognizeText(path);
     if (lines.isEmpty) return const [];
+
+    final local = _parser.parse(lines);
+    if (local.isHighConfidence) {
+      onPreliminary?.call(_preliminaryItems(local.items));
+      final matches = await _match(_queriesFor(local.items));
+      final allNotFound = matches.every(
+        (match) => match.status == DrugMatchStatus.notFound,
+      );
+      if (allNotFound) {
+        final redacted = PrescriptionRedactor.redact(lines);
+        if (redacted.isNotEmpty) {
+          final remote = await _parseRemotely(redacted);
+          if (remote != null && remote.items.isNotEmpty) {
+            unawaited(_prefetchDetails(remote.items));
+            return remote.items;
+          }
+        }
+      }
+      final results = [
+        for (final (index, item) in local.items.indexed)
+          PrescriptionScanItem(item, matches[index]),
+      ];
+      unawaited(_prefetchDetails(results));
+      return results;
+    }
 
     final redacted = PrescriptionRedactor.redact(lines);
     if (redacted.isNotEmpty) {
       final remote = await _parseRemotely(redacted);
-      if (remote != null) {
-        return Future.wait([
-          for (final item in remote.items)
-            _enrichMatch(item.parsed, item.match),
-        ]);
+      if (remote != null && (remote.items.isNotEmpty || local.items.isEmpty)) {
+        unawaited(_prefetchDetails(remote.items));
+        return remote.items;
       }
     }
 
-    final parsed = _parser.parse(lines);
-    if (parsed.items.isEmpty) return const [];
-    final queries = [
-      for (final item in parsed.items)
-        DrugMatchQuery(
-          // Only catalog search terms leave the device.
-          rawName: _limit(item.normalizedName, 100),
-          normalizedName: _limit(item.normalizedName, 100),
-          fallbackName: item.fallbackName == null
-              ? null
-              : _limit(item.fallbackName!, 100),
-          strength: item.strength == null ? null : _limit(item.strength!, 40),
-          form: item.form,
-        ),
+    if (local.items.isEmpty) return const [];
+    onPreliminary?.call(_preliminaryItems(local.items));
+    final matches = await _match(_queriesFor(local.items));
+    final results = [
+      for (final (index, item) in local.items.indexed)
+        PrescriptionScanItem(item, matches[index]),
     ];
-    final matches = await _match(queries);
-    return Future.wait([
-      for (final (index, item) in parsed.items.indexed)
-        _enrichMatch(item, matches[index]),
-    ]);
+    unawaited(_prefetchDetails(results));
+    return results;
   }
+
+  static List<PrescriptionScanItem> _preliminaryItems(
+    List<ParsedPrescriptionItem> items,
+  ) => [
+    for (final item in items)
+      PrescriptionScanItem(
+        item,
+        const DrugMatchResult(status: DrugMatchStatus.notFound),
+      ),
+  ];
+
+  static List<DrugMatchQuery> _queriesFor(List<ParsedPrescriptionItem> items) =>
+      [
+        for (final item in items)
+          DrugMatchQuery(
+            // Only catalog search terms leave the device.
+            rawName: _limit(item.normalizedName, 100),
+            normalizedName: _limit(item.normalizedName, 100),
+            fallbackName: item.fallbackName == null
+                ? null
+                : _limit(item.fallbackName!, 100),
+            strength: item.strength == null ? null : _limit(item.strength!, 40),
+            form: item.form,
+          ),
+      ];
 
   Future<PrescriptionParseResponse?> _parseRemotely(
     List<OcrTextLine> redacted,
@@ -136,22 +178,15 @@ class PrescriptionScanService {
     }
   }
 
-  Future<PrescriptionScanItem> _enrichMatch(
-    ParsedPrescriptionItem item,
-    DrugMatchResult match,
-  ) async {
-    final bestMatch = match.bestMatch;
-    if (match.status != DrugMatchStatus.matched || bestMatch == null) {
-      return PrescriptionScanItem(item, match);
-    }
-    return PrescriptionScanItem(
-      item,
-      DrugMatchResult(
-        status: match.status,
-        bestMatch: await fetchDrugDetail(bestMatch),
-        candidates: match.candidates,
-      ),
-    );
+  Future<void> _prefetchDetails(List<PrescriptionScanItem> items) async {
+    final targets = [
+      for (final item in items)
+        if (item.match.status == DrugMatchStatus.matched &&
+            item.match.bestMatch != null)
+          item.match.bestMatch!,
+    ];
+    if (targets.isEmpty) return;
+    await Future.wait([for (final drug in targets) fetchDrugDetail(drug)]);
   }
 
   Future<Map<String, dynamic>> fetchDrugDetail(

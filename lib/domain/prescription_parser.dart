@@ -68,6 +68,23 @@ class ParsedPrescription {
   final List<ParsedPrescriptionItem> items;
   final DateTime? prescribedDate;
   final String documentType;
+
+  /// True when the local parser extracted structured medications with
+  /// schedules complete enough to skip remote AI parsing.
+  bool get isHighConfidence {
+    if (items.isEmpty) return false;
+    var complete = 0;
+    for (final item in items) {
+      final hasAnySchedule =
+          item.dosage != null || item.timesPerDay != null || item.days != null;
+      if (!hasAnySchedule) return false;
+      if (item.timesPerDay != null &&
+          (item.dosage != null || item.days != null)) {
+        complete++;
+      }
+    }
+    return complete * 4 >= items.length * 3;
+  }
 }
 
 class PrescriptionParser {
@@ -134,9 +151,9 @@ class PrescriptionParser {
     r'(?<=씩)\s*(\d+)\s*(?:회|번)',
   );
   static final _dose = RegExp(
-    r'1\s*회\s*(?:당\s*)?(\d+(?:\.\d+)?)(?![\d.]|\s*일)\s*(캡슐|정|포|ml|회)?(?:\s*씩)?'
+    r'1\s*회\s*(?:당\s*)?(\d+(?:\.\d+)?)(?![\d./]|\s*일)\s*(캡슐|정|포|ml|회)?(?:\s*씩)?'
     r'|(\d+(?:\.\d+)?)\s*(캡슐|정|포|ml)\s*씩'
-    r'|(?:1\s*회\s*(?:당\s*)?|(?<![가-힣a-zA-Z]))반\s*정(?:\s*씩)?',
+    r'|(?:1\s*회\s*(?:당\s*)?|(?<![가-힣a-zA-Z\d]))(?:반|1\s*/\s*2|½)\s*정(?:\s*씩)?',
     caseSensitive: false,
   );
   static final _duration = RegExp(
@@ -561,9 +578,24 @@ class PrescriptionParser {
       ..regimen.days = _positiveInt(match[4]);
   }
 
+  static final _ocrUnitTypo = RegExp(
+    r'(\d+(?:\.\d+)?)\s*(?:rng|mq|m9)(?=$|[\s\d(\[·])',
+    caseSensitive: false,
+  );
+  // Common Vision OCR confusion of "정" as "점" (only with strength or long drug stems).
+  static final _ocrTabletTypo = RegExp(
+    r'([가-힣]{2,})(?<!주의|유의|참고|문제|특이|공통|차이|판매|가맹|지정|전문)점(?=\s*\d+(?:\.\d+)?\s*(?:mg|㎎|mcg|g|ml|%))'
+    r'|([가-힣]{3,})(?<!주의|유의|참고|문제|특이|공통|차이|판매|가맹|지정|전문)점(?=$|[\s\d(\[·])',
+    caseSensitive: false,
+  );
+  static final _ocrCapsuleTypo = RegExp(r'([가-힣]{2,})캡[슬술](?=$|[\s\d(\[·])');
+
   static String _cleanName(String text) => text
       .replaceFirst(RegExp(r'^\s*(?:\d{1,2}[.)]|[①-⑳•·+\-])\s*'), '')
       .replaceAll(_edi, ' ')
+      .replaceAllMapped(_ocrUnitTypo, (match) => '${match[1]}mg')
+      .replaceAllMapped(_ocrTabletTypo, (match) => '${match[1] ?? match[2]}정')
+      .replaceAllMapped(_ocrCapsuleTypo, (match) => '${match[1]}캡슐')
       .replaceAllMapped(
         RegExp(r'[\[(]([^\])]+)[\])]'),
         (match) => _strength.stringMatch(match[1]!) ?? '',
@@ -572,6 +604,14 @@ class PrescriptionParser {
       .replaceAll(RegExp(r'\s+'), ' ')
       .replaceAllMapped(_strength, (match) => '${match[1]}${match[2]}')
       .trim();
+
+  /// Expands common Korean pharmacy-bag column truncations for catalog lookup.
+  static String? _expandedFallbackName(String normalized) {
+    if (normalized.endsWith('이알')) return '$normalized서방정';
+    if (normalized.endsWith('서방')) return '$normalized정';
+    if (normalized.endsWith('염산')) return '$normalized염';
+    return null;
+  }
 
   static List<String> _explicitTimes(String directions) {
     final meals = _mealAbbreviation.firstMatch(directions);
@@ -659,6 +699,7 @@ class _TableColumns {
     'dose': RegExp(r'1회투약량|투약량|1회량|복용량'),
     'frequency': RegExp(r'1일투여횟수|1일횟수|횟수'),
     'duration': RegExp(r'총투약일수|투약일수|총일수|일수'),
+    'total': RegExp(r'총투약량|총투량|총투|총량'),
     'directions': RegExp(r'용법|복약안내|복약지도|복용법|복용방법'),
     'appearance': RegExp(r'성상|모양'),
     'efficacy': RegExp(r'효능|효과'),
@@ -709,7 +750,9 @@ class _TableColumns {
       final x = line._centerX;
       final column = _columnAt(x);
       final numeric = _number.firstMatch(text);
-      if (column == 'appearance' || column == 'efficacy') continue;
+      if (column == 'appearance' || column == 'efficacy' || column == 'total') {
+        continue;
+      }
       if (column == 'directions' ||
           (numeric == null && x > positions['duration']! + .03)) {
         if (!PrescriptionParser._isAppearanceDescription(text) &&
@@ -799,6 +842,9 @@ class _DrugRow {
     final fallback = normalized
         .replaceAll(PrescriptionParser._strength, '')
         .trim();
+    final effectiveFallback = fallback == normalized || fallback.isEmpty
+        ? PrescriptionParser._expandedFallbackName(normalized)
+        : fallback;
     // A trailing salt such as "염산" is not the powder form "산".
     final form = PrescriptionParser._trailingSalt.hasMatch(normalized)
         ? null
@@ -828,9 +874,7 @@ class _DrugRow {
     return ParsedPrescriptionItem(
       rawName: name,
       normalizedName: normalized,
-      fallbackName: fallback == normalized || fallback.isEmpty
-          ? null
-          : fallback,
+      fallbackName: effectiveFallback,
       strength: strength,
       form: form,
       unit: ParsedPrescriptionItem.unitFor(unit ?? form),

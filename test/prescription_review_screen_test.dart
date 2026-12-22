@@ -272,7 +272,7 @@ void main() {
   });
 
   testWidgets(
-    'AI 503 falls back and saves selected medications with one shared schedule',
+    'high-confidence local scan skips AI and saves selected medications with one shared schedule',
     (tester) async {
       tester.view.physicalSize = const Size(500, 1400);
       tester.view.devicePixelRatio = 1;
@@ -382,7 +382,7 @@ void main() {
       ]);
       await tester.pumpAndSettle();
       expect(picker.sources, [PrescriptionImageSource.gallery]);
-      expect(postRequests, ['/v1/prescriptions/parse', '/v1/drugs/match']);
+      expect(postRequests, ['/v1/drugs/match']);
       expect(find.text('후보 확인 필요'), findsOneWidget);
       expect(find.text('식약처 매칭'), findsOneWidget);
       expect(find.text('직접 입력 등록'), findsOneWidget);
@@ -684,6 +684,151 @@ void main() {
         result.single.candidates.single,
         containsPair('ITEM_IMAGE', 'https://img.test/pill.jpg'),
       );
+    },
+  );
+
+  testWidgets(
+    'low-confidence OCR calls AI first and falls back to catalog match on 503',
+    (tester) async {
+      final postRequests = <String>[];
+      final service = PrescriptionScanService(
+        picker: _Picker(),
+        gateway: _Ocr(() => [_line('타이레놀정500mg', .2)]),
+        api: _api((request) {
+          postRequests.add(request.url.path);
+          if (request.url.path == '/v1/prescriptions/parse') {
+            return _json({
+              'error': {'code': 'PRESCRIPTION_AI_UNAVAILABLE'},
+            }, 503);
+          }
+          expect(request.url.path, '/v1/drugs/match');
+          return _json({
+            'data': [_match('타이레놀정500mg')],
+          });
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionReview(
+            service: service,
+            source: PrescriptionImageSource.gallery,
+            now: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(postRequests, ['/v1/prescriptions/parse', '/v1/drugs/match']);
+      expect(find.text('타이레놀정500mg'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'shows local results immediately while catalog match and detail fetch run',
+    (tester) async {
+      final matchCompleter = Completer<http.Response>();
+      final detailCompleter = Completer<http.Response>();
+      final service = PrescriptionScanService(
+        picker: _Picker(),
+        gateway: _Ocr(() => [_line('타이레놀정500mg 1 3 3', .2)]),
+        api: _api((request) {
+          if (request.url.path == '/v1/drugs/match') {
+            return matchCompleter.future;
+          }
+          if (request.url.path == '/v1/drugs/3') {
+            return detailCompleter.future;
+          }
+          throw StateError('Unexpected request ${request.url}');
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionReview(
+            service: service,
+            source: PrescriptionImageSource.gallery,
+            now: () => now,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Preliminary items appear right away before /v1/drugs/match resolves.
+      expect(find.text('1개 약을 찾았어요'), findsOneWidget);
+      expect(find.text('타이레놀정500mg'), findsOneWidget);
+      expect(find.text('식약처 정보 확인 중...'), findsOneWidget);
+
+      matchCompleter.complete(
+        _json({
+          'data': [
+            _match(
+              '타이레놀정500mg',
+              status: 'matched',
+              candidates: [
+                {'itemSeq': 3, 'name': '타이레놀정500밀리그램', 'manufacturer': '제조사 C'},
+              ],
+            ),
+          ],
+        }),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Review screen shows matched drug without blocking on GET /v1/drugs/3.
+      expect(find.text('타이레놀정500밀리그램'), findsOneWidget);
+      expect(find.text('식약처 매칭'), findsOneWidget);
+      expect(find.text('제조사 C'), findsOneWidget);
+      expect(find.text('1개 약 한 번에 등록'), findsOneWidget);
+
+      detailCompleter.complete(_detail(3, '타이레놀정500밀리그램', '제조사 C'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  test(
+    'high-confidence local scan rescues via AI when all catalog queries are not_found',
+    () async {
+      final postRequests = <String>[];
+      final service = PrescriptionScanService(
+        picker: _Picker(),
+        gateway: _Ocr(() => [_line('이상한약정 1 3 3', .2)]),
+        api: _api((request) {
+          postRequests.add(request.url.path);
+          if (request.url.path == '/v1/drugs/match') {
+            return _json({
+              'data': [_match('이상한약정', status: 'not_found')],
+            });
+          }
+          expect(request.url.path, '/v1/prescriptions/parse');
+          return _json({
+            'data': {
+              'documentType': 'pharmacy_bag',
+              'prescribedDate': null,
+              'items': [
+                {
+                  'rawName': '이상한약정',
+                  'normalizedName': '타이레놀정500mg',
+                  'dosage': 1,
+                  'timesPerDay': 3,
+                  'days': 3,
+                  'suggestedTimes': ['08:00', '13:00', '19:00'],
+                  'match': _match(
+                    '타이레놀정500mg',
+                    status: 'ambiguous',
+                    candidates: [
+                      {'itemSeq': 3, 'name': '타이레놀정500밀리그램'},
+                    ],
+                  ),
+                },
+              ],
+            },
+          });
+        }),
+      );
+
+      final items = await service.scan(_path);
+      expect(postRequests, ['/v1/drugs/match', '/v1/prescriptions/parse']);
+      expect(items.single.parsed.normalizedName, '타이레놀정500mg');
+      expect(items.single.match.status, DrugMatchStatus.ambiguous);
     },
   );
 }
