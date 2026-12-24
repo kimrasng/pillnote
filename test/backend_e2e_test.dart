@@ -23,6 +23,8 @@ void main() {
           ...Platform.environment,
           'NODE_ENV': 'test',
           'HOST': '127.0.0.1',
+          'TRUST_PROXY': 'false',
+          'EMAIL_DEBUG_CODES': 'true',
           'PORT': '$port',
           'DATABASE_PATH': '${databaseDirectory.path}/e2e.sqlite',
           'JWT_SECRET':

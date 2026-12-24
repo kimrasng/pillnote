@@ -56,7 +56,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   final _groupName = TextEditingController();
   final _period = ScheduleDraft();
   List<_ReviewItem> _items = [];
-  String? _path, _error;
+  String? _path, _error, _aiNotice;
   bool _loading = true,
       _matching = false,
       _analyzingWithAi = false,
@@ -132,12 +132,14 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   }) async {
     final generation = ++_loadGeneration;
     final previousError = _error;
+    final hadItems = _items.isNotEmpty;
     setState(() {
       _loading = true;
       _matching = false;
       _analyzingWithAi = forceRemoteAi;
       _usedRemoteAi = forceRemoteAi;
       _error = null;
+      _aiNotice = null;
     });
     try {
       if (source != null) {
@@ -169,10 +171,20 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
             _usedRemoteAi = true;
           });
         },
+        onRemoteAiFallback: (message) {
+          if (!mounted || generation != _loadGeneration) return;
+          setState(() {
+            _usedRemoteAi = false;
+            _aiNotice = message;
+          });
+        },
       );
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        if (showedPreliminary && _matchesPreliminary(items)) {
+        if (forceRemoteAi && items.isEmpty && hadItems) {
+          _matching = false;
+          _aiNotice = 'AI 정밀 분석에서 추가로 찾은 약이 없어 기존 인식 결과를 유지했어요.';
+        } else if (showedPreliminary && _matchesPreliminary(items)) {
           for (final (index, item) in items.indexed) {
             _items[index].applyMatch(item);
           }
@@ -181,6 +193,13 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
           _replaceItems(items, matching: false);
         }
       });
+    } on PrescriptionAiFailure catch (error) {
+      if (mounted && generation == _loadGeneration) {
+        setState(() {
+          _usedRemoteAi = false;
+          _aiNotice = error.message;
+        });
+      }
     } on PlatformException catch (error) {
       if (mounted && generation == _loadGeneration) {
         setState(() {
@@ -389,13 +408,19 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       return [
         EmptyState(
           title: '처방전에서 약 이름을 찾지 못했어요.',
-          description: '밝은 곳에서 글자가 선명하게 보이도록 다시 찍어보세요.',
+          description: _aiNotice ?? '밝은 곳에서 글자가 선명하게 보이도록 다시 찍어보세요.',
           icon: Icons.document_scanner_outlined,
           action: FilledButton(
             onPressed: _chooseAgain,
             child: const Text('재촬영 또는 사진 선택'),
           ),
         ),
+        if (!_usedRemoteAi && _path != null)
+          OutlinedButton.icon(
+            onPressed: () => _load(forceRemoteAi: true),
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('AI 정밀 분석 다시 시도'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context, false),
           child: const Text('직접 추가'),
@@ -418,6 +443,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
                   (item) => item.scan.match.status == DrugMatchStatus.error,
                 ))
               const KoreanText('일부 약은 식약처 검색을 완료하지 못했어요. 약 이름을 확인해 주세요.'),
+            if (!_matching && _aiNotice != null) InlineError(_aiNotice!),
             Wrap(
               spacing: 8,
               children: [

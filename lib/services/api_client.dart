@@ -151,6 +151,8 @@ class ApiClient {
         .toList();
   }
 
+  static const prescriptionParseTimeout = Duration(seconds: 35);
+
   /// Sends OCR lines that have already been redacted on the device.
   Future<PrescriptionParseResponse> parsePrescription(
     List<OcrTextLine> lines,
@@ -159,7 +161,7 @@ class ApiClient {
       'POST',
       '/v1/prescriptions/parse',
       // The backend runs AI first and then looks up the parsed names in MFDS.
-      timeout: const Duration(seconds: 25),
+      timeout: prescriptionParseTimeout,
       body: {
         'lines': [
           for (final line in lines)
