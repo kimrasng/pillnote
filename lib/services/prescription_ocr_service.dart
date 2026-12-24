@@ -66,6 +66,16 @@ class ImagePickerAdapter implements PrescriptionImagePicker {
   }
 }
 
+class PrescriptionAiFailure implements Exception {
+  const PrescriptionAiFailure(this.message, {this.retryable = true});
+
+  final String message;
+  final bool retryable;
+
+  @override
+  String toString() => message;
+}
+
 class PrescriptionScanService {
   PrescriptionScanService({
     required this._api,
@@ -89,31 +99,87 @@ class PrescriptionScanService {
   Future<String?> pickImage(PrescriptionImageSource source) =>
       _picker.pickImage(source);
 
+  static String _aiFailureMessage(Object error) {
+    if (error is ApiException) {
+      return switch (error.code) {
+        'RATE_LIMITED' => 'AI 분석 요청이 많아요. 잠시 후 다시 시도해 주세요.',
+        'NETWORK_TIMEOUT' ||
+        'PRESCRIPTION_AI_TIMEOUT' => 'AI 분석 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.',
+        'NETWORK_UNAVAILABLE' => '인터넷에 연결되지 않아 AI 분석을 완료하지 못했어요.',
+        'PRESCRIPTION_AI_UNAVAILABLE' => '현재 AI 분석 기능을 사용할 수 없어요.',
+        _ => 'AI 정밀 분석에 실패했어요. 잠시 후 다시 시도해 주세요.',
+      };
+    }
+    return 'AI 분석 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  }
+
   Future<List<PrescriptionScanItem>> scan(
     String path, {
     bool forceRemoteAi = false,
     void Function(List<PrescriptionScanItem> items)? onPreliminary,
     void Function()? onRemoteAi,
+    void Function(String message)? onRemoteAiFallback,
+    void Function(bool available)? onRemoteAiAvailable,
   }) async {
     final lines = await _gateway.recognizeText(path);
-    if (lines.isEmpty) return const [];
+    if (lines.isEmpty) {
+      onRemoteAiAvailable?.call(false);
+      if (forceRemoteAi) {
+        throw const PrescriptionAiFailure(
+          '분석할 처방전 문구를 찾지 못해 AI 분석을 진행하지 못했어요.',
+          retryable: false,
+        );
+      }
+      return const [];
+    }
+
+    if (forceRemoteAi) {
+      final redacted = PrescriptionRedactor.redact(lines);
+      if (redacted.isEmpty) {
+        onRemoteAiAvailable?.call(false);
+        throw const PrescriptionAiFailure(
+          '분석할 처방전 문구를 찾지 못해 AI 분석을 진행하지 못했어요.',
+          retryable: false,
+        );
+      }
+      onRemoteAi?.call();
+      try {
+        final remote = await _api.parsePrescription(redacted);
+        onRemoteAiAvailable?.call(false);
+        unawaited(_prefetchDetails(remote.items));
+        return remote.items;
+      } on ApiException catch (error) {
+        onRemoteAiAvailable?.call(true);
+        throw PrescriptionAiFailure(_aiFailureMessage(error));
+      } on FormatException catch (error) {
+        onRemoteAiAvailable?.call(true);
+        throw PrescriptionAiFailure(_aiFailureMessage(error));
+      }
+    }
 
     final local = _parser.parse(lines);
-    if (!forceRemoteAi && local.isHighConfidence) {
+    final redacted = PrescriptionRedactor.redact(lines);
+    if (local.isHighConfidence) {
+      onRemoteAiAvailable?.call(redacted.isNotEmpty);
       onPreliminary?.call(_preliminaryItems(local.items));
       final matches = await _match(_queriesFor(local.items));
       final allNotFound = matches.every(
         (match) => match.status == DrugMatchStatus.notFound,
       );
-      if (allNotFound) {
-        final redacted = PrescriptionRedactor.redact(lines);
-        if (redacted.isNotEmpty) {
-          onRemoteAi?.call();
-          final remote = await _parseRemotely(redacted);
-          if (remote != null && remote.items.isNotEmpty) {
-            unawaited(_prefetchDetails(remote.items));
-            return remote.items;
-          }
+      if (allNotFound && redacted.isNotEmpty) {
+        onRemoteAi?.call();
+        var remoteFailed = false;
+        final remote = await _parseRemotely(
+          redacted,
+          onFailure: (message) {
+            remoteFailed = true;
+            onRemoteAiFallback?.call(message);
+          },
+        );
+        onRemoteAiAvailable?.call(remoteFailed);
+        if (remote != null && remote.items.isNotEmpty) {
+          unawaited(_prefetchDetails(remote.items));
+          return remote.items;
         }
       }
       final results = [
@@ -124,14 +190,23 @@ class PrescriptionScanService {
       return results;
     }
 
-    final redacted = PrescriptionRedactor.redact(lines);
     if (redacted.isNotEmpty) {
       onRemoteAi?.call();
-      final remote = await _parseRemotely(redacted);
+      var remoteFailed = false;
+      final remote = await _parseRemotely(
+        redacted,
+        onFailure: (message) {
+          remoteFailed = true;
+          onRemoteAiFallback?.call(message);
+        },
+      );
+      onRemoteAiAvailable?.call(remoteFailed);
       if (remote != null && (remote.items.isNotEmpty || local.items.isEmpty)) {
         unawaited(_prefetchDetails(remote.items));
         return remote.items;
       }
+    } else {
+      onRemoteAiAvailable?.call(false);
     }
 
     if (local.items.isEmpty) return const [];
@@ -171,13 +246,16 @@ class PrescriptionScanService {
       ];
 
   Future<PrescriptionParseResponse?> _parseRemotely(
-    List<OcrTextLine> redacted,
-  ) async {
+    List<OcrTextLine> redacted, {
+    void Function(String message)? onFailure,
+  }) async {
     try {
       return await _api.parsePrescription(redacted);
-    } on ApiException {
+    } on ApiException catch (error) {
+      onFailure?.call(_aiFailureMessage(error));
       return null;
-    } on FormatException {
+    } on FormatException catch (error) {
+      onFailure?.call(_aiFailureMessage(error));
       return null;
     }
   }

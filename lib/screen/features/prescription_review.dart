@@ -55,12 +55,15 @@ class PrescriptionReview extends StatefulWidget {
 class _PrescriptionReviewState extends State<PrescriptionReview> {
   final _groupName = TextEditingController();
   final _period = ScheduleDraft();
+  final List<_ReviewItem> _pendingDispose = [];
   List<_ReviewItem> _items = [];
-  String? _path, _error;
+  String? _path, _error, _aiNotice;
   bool _loading = true,
+      _picking = false,
       _matching = false,
       _analyzingWithAi = false,
-      _usedRemoteAi = false,
+      _canRetryRemoteAi = false,
+      _aiNoticeIsError = false,
       _dirty = false,
       _saving = false;
   bool? _groupOverride;
@@ -83,17 +86,37 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load(source: widget.source);
+      if (mounted) _load(source: widget.source, initial: true);
     });
   }
 
   @override
   void dispose() {
+    _disposePendingItems();
     for (final item in _items) {
       item.dispose();
     }
     _groupName.dispose();
     super.dispose();
+  }
+
+  void _disposePendingItems() {
+    for (final item in _pendingDispose) {
+      item.dispose();
+    }
+    _pendingDispose.clear();
+  }
+
+  void _clearItems() {
+    if (_items.isNotEmpty) {
+      _pendingDispose.addAll(_items);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _disposePendingItems(),
+      );
+    }
+    _items = [];
+    _groupOverride = null;
+    _dirty = false;
   }
 
   void _replaceItems(
@@ -104,16 +127,12 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     final maxDays = items
         .map((item) => item.parsed.days ?? 0)
         .fold(0, (a, b) => a > b ? a : b);
-    for (final item in _items) {
-      item.dispose();
-    }
+    _clearItems();
     _items = items.map(_ReviewItem.new).toList();
-    _groupOverride = null;
     _groupName.text = '${now.month}월 ${now.day}일 처방약';
     _period.start = DateUtils.dateOnly(now);
     final duration = maxDays > 0 ? maxDays : 3;
     _period.end = DateTime(now.year, now.month, now.day + duration - 1);
-    _dirty = false;
     _loading = false;
     _matching = matching;
   }
@@ -126,36 +145,107 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
             items[entry.$1].parsed.normalizedName,
       );
 
+  static String _platformErrorMessage(PlatformException error) =>
+      switch (error.code) {
+        'camera_access_denied' || 'camera_access_restricted' =>
+          '카메라 접근을 허용한 뒤 다시 촬영해 주세요. 앨범에서도 사진을 선택할 수 있어요.',
+        'photo_access_denied' ||
+        'photo_access_restricted' => '사진 보관함 접근을 허용한 뒤 다시 선택해 주세요.',
+        'no_available_camera' => '카메라를 사용할 수 없어요. 앨범에서 사진을 선택해 주세요.',
+        'UNSUPPORTED_OS_VERSION' ||
+        'INVALID_IMAGE' ||
+        'OCR_FAILED' => error.message ?? '사진을 읽지 못했어요.',
+        _ => '사진을 열지 못했어요. 다시 촬영하거나 선택해 주세요.',
+      };
+
+  void _handlePickError(String message) {
+    if (!mounted) return;
+    setState(() {
+      if (_items.isNotEmpty && _error == null) {
+        _aiNotice = message;
+        _aiNoticeIsError = true;
+      } else {
+        _loadGeneration++;
+        _clearItems();
+        _path = null;
+        _canRetryRemoteAi = false;
+        _aiNotice = null;
+        _aiNoticeIsError = false;
+        _error = message;
+        _loading = false;
+        _matching = false;
+        _analyzingWithAi = false;
+      }
+    });
+  }
+
+  void _handleScanError(
+    String message, {
+    required bool preserveItems,
+    required bool previousCanRetryRemoteAi,
+  }) {
+    setState(() {
+      if (preserveItems) {
+        _canRetryRemoteAi = previousCanRetryRemoteAi;
+        _aiNotice = message;
+        _aiNoticeIsError = true;
+      } else {
+        _clearItems();
+        _canRetryRemoteAi = false;
+        _aiNotice = null;
+        _aiNoticeIsError = false;
+        _error = message;
+      }
+    });
+  }
+
   Future<void> _load({
     PrescriptionImageSource? source,
     bool forceRemoteAi = false,
+    bool initial = false,
   }) async {
+    if ((!initial && _loading) || _picking || _saving) return;
+    if (source != null) {
+      _picking = true;
+      String? selected;
+      try {
+        selected = await widget.service.pickImage(source);
+      } on PlatformException catch (error) {
+        _handlePickError(_platformErrorMessage(error));
+        return;
+      } catch (_) {
+        _handlePickError('사진을 처리하지 못했어요. 다시 시도해 주세요.');
+        return;
+      } finally {
+        _picking = false;
+      }
+      if (!mounted) return;
+      if (selected == null) {
+        if (_path == null && _error == null) Navigator.pop(context);
+        return;
+      }
+      _path = selected;
+    }
+
+    final path = _path;
+    if (path == null) return;
     final generation = ++_loadGeneration;
-    final previousError = _error;
+    final hadItems = source == null && _items.isNotEmpty;
+    final previousCanRetryRemoteAi = _canRetryRemoteAi;
     setState(() {
+      if (source != null) _clearItems();
       _loading = true;
       _matching = false;
       _analyzingWithAi = forceRemoteAi;
-      _usedRemoteAi = forceRemoteAi;
+      _canRetryRemoteAi = false;
       _error = null;
+      _aiNotice = null;
+      _aiNoticeIsError = false;
     });
     try {
-      if (source != null) {
-        final selected = await widget.service.pickImage(source);
-        if (!mounted || generation != _loadGeneration) return;
-        if (selected == null) {
-          if (_path == null && previousError == null) {
-            Navigator.pop(context);
-          } else {
-            setState(() => _error = previousError);
-          }
-          return;
-        }
-        _path = selected;
-      }
       var showedPreliminary = false;
       final items = await widget.service.scan(
-        _path!,
+        path,
         forceRemoteAi: forceRemoteAi,
         onPreliminary: (preliminary) {
           if (!mounted || generation != _loadGeneration) return;
@@ -164,15 +254,28 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         },
         onRemoteAi: () {
           if (!mounted || generation != _loadGeneration) return;
+          setState(() => _analyzingWithAi = true);
+        },
+        onRemoteAiFallback: (message) {
+          if (!mounted || generation != _loadGeneration) return;
           setState(() {
-            _analyzingWithAi = true;
-            _usedRemoteAi = true;
+            _aiNotice = message;
+            _aiNoticeIsError = true;
           });
+        },
+        onRemoteAiAvailable: (available) {
+          if (!mounted || generation != _loadGeneration) return;
+          setState(() => _canRetryRemoteAi = available);
         },
       );
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        if (showedPreliminary && _matchesPreliminary(items)) {
+        if (forceRemoteAi && items.isEmpty && hadItems) {
+          _matching = false;
+          _canRetryRemoteAi = false;
+          _aiNotice = 'AI 정밀 분석에서 추가로 찾은 약이 없어 기존 인식 결과를 유지했어요.';
+          _aiNoticeIsError = false;
+        } else if (showedPreliminary && _matchesPreliminary(items)) {
           for (final (index, item) in items.indexed) {
             _items[index].applyMatch(item);
           }
@@ -181,25 +284,29 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
           _replaceItems(items, matching: false);
         }
       });
-    } on PlatformException catch (error) {
+    } on PrescriptionAiFailure catch (error) {
       if (mounted && generation == _loadGeneration) {
         setState(() {
-          _error = switch (error.code) {
-            'camera_access_denied' || 'camera_access_restricted' =>
-              '카메라 접근을 허용한 뒤 다시 촬영해 주세요. 앨범에서도 사진을 선택할 수 있어요.',
-            'photo_access_denied' ||
-            'photo_access_restricted' => '사진 보관함 접근을 허용한 뒤 다시 선택해 주세요.',
-            'no_available_camera' => '카메라를 사용할 수 없어요. 앨범에서 사진을 선택해 주세요.',
-            'UNSUPPORTED_OS_VERSION' ||
-            'INVALID_IMAGE' ||
-            'OCR_FAILED' => error.message ?? '사진을 읽지 못했어요.',
-            _ => '사진을 열지 못했어요. 다시 촬영하거나 선택해 주세요.',
-          };
+          _canRetryRemoteAi = error.retryable;
+          _aiNotice = error.message;
+          _aiNoticeIsError = true;
         });
+      }
+    } on PlatformException catch (error) {
+      if (mounted && generation == _loadGeneration) {
+        _handleScanError(
+          _platformErrorMessage(error),
+          preserveItems: forceRemoteAi && hadItems,
+          previousCanRetryRemoteAi: previousCanRetryRemoteAi,
+        );
       }
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        setState(() => _error = '사진을 처리하지 못했어요. 다시 시도해 주세요.');
+        _handleScanError(
+          '사진을 처리하지 못했어요. 다시 시도해 주세요.',
+          preserveItems: forceRemoteAi && hadItems,
+          previousCanRetryRemoteAi: previousCanRetryRemoteAi,
+        );
       }
     } finally {
       if (mounted && generation == _loadGeneration) {
@@ -213,9 +320,10 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
   }
 
   Future<void> _chooseAgain() async {
+    if (_loading || _picking || _saving) return;
     final source = await choosePrescriptionPhoto(context);
     if (source == null || !mounted) return;
-    if (_dirty) {
+    if (_dirty && _items.isNotEmpty) {
       final discard = await showConfirmDialog(
         context,
         title: '새 사진으로 다시 읽을까요?',
@@ -226,6 +334,21 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       if (!discard || !mounted) return;
     }
     await _load(source: source);
+  }
+
+  Future<void> _analyzeWithRemoteAi() async {
+    if (_loading || _picking || _saving || _matching || _path == null) return;
+    if (_dirty && _items.isNotEmpty) {
+      final discard = await showConfirmDialog(
+        context,
+        title: 'AI 정밀 분석을 다시 진행할까요?',
+        message: '새 분석 결과가 적용되면 현재 수정한 내용은 사라져요.',
+        cancelLabel: '계속 수정',
+        confirmLabel: '다시 분석',
+      );
+      if (!discard || !mounted) return;
+    }
+    await _load(forceRemoteAi: true);
   }
 
   void _edit([VoidCallback? change]) => setState(() {
@@ -389,13 +512,19 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       return [
         EmptyState(
           title: '처방전에서 약 이름을 찾지 못했어요.',
-          description: '밝은 곳에서 글자가 선명하게 보이도록 다시 찍어보세요.',
+          description: _aiNotice ?? '밝은 곳에서 글자가 선명하게 보이도록 다시 찍어보세요.',
           icon: Icons.document_scanner_outlined,
           action: FilledButton(
             onPressed: _chooseAgain,
             child: const Text('재촬영 또는 사진 선택'),
           ),
         ),
+        if (_canRetryRemoteAi && _path != null)
+          OutlinedButton.icon(
+            onPressed: _analyzeWithRemoteAi,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('AI 정밀 분석 다시 시도'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context, false),
           child: const Text('직접 추가'),
@@ -418,6 +547,10 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
                   (item) => item.scan.match.status == DrugMatchStatus.error,
                 ))
               const KoreanText('일부 약은 식약처 검색을 완료하지 못했어요. 약 이름을 확인해 주세요.'),
+            if (!_matching && _aiNotice != null)
+              _aiNoticeIsError
+                  ? InlineError(_aiNotice!)
+                  : _InlineNotice(_aiNotice!),
             Wrap(
               spacing: 8,
               children: [
@@ -426,9 +559,9 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
                   icon: const Icon(Icons.photo_camera_outlined),
                   label: const Text('다시 찍기'),
                 ),
-                if (!_matching && !_usedRemoteAi && _path != null)
+                if (!_matching && _canRetryRemoteAi && _path != null)
                   TextButton.icon(
-                    onPressed: () => _load(forceRemoteAi: true),
+                    onPressed: _analyzeWithRemoteAi,
                     icon: const Icon(Icons.auto_awesome_outlined),
                     label: const Text('AI 정밀 분석'),
                   ),
@@ -591,6 +724,40 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       ),
     );
   }
+}
+
+class _InlineNotice extends StatelessWidget {
+  const _InlineNotice(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.info_outline, size: 18, color: muted),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: KoreanText(
+              message,
+              style: const TextStyle(
+                color: muted,
+                fontSize: textSecondary,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ReviewItem {
