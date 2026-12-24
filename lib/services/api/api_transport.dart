@@ -69,19 +69,43 @@ class ApiTransport {
       headers['authorization'] = 'Bearer $token';
     }
 
-    final request = http.Request(method, uri)..headers.addAll(headers);
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
+      method,
+      uri,
+      abortTrigger: abort.future,
+    )..headers.addAll(headers);
     if (body != null) request.body = jsonEncode(body);
     late http.Response response;
     try {
       response = await _client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(timeout);
+          .timeout(
+            timeout,
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('Request timed out', timeout);
+            },
+          );
     } on TimeoutException {
       throw const ApiException(
         statusCode: 0,
         code: 'NETWORK_TIMEOUT',
         message: '서버 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.',
+      );
+    } on http.RequestAbortedException {
+      if (abort.isCompleted) {
+        throw const ApiException(
+          statusCode: 0,
+          code: 'NETWORK_TIMEOUT',
+          message: '서버 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.',
+        );
+      }
+      throw const ApiException(
+        statusCode: 0,
+        code: 'NETWORK_UNAVAILABLE',
+        message: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
       );
     } on SocketException {
       throw const ApiException(
