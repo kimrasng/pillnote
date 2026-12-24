@@ -55,6 +55,7 @@ class PrescriptionReview extends StatefulWidget {
 class _PrescriptionReviewState extends State<PrescriptionReview> {
   final _groupName = TextEditingController();
   final _period = ScheduleDraft();
+  final List<_ReviewItem> _pendingDispose = [];
   List<_ReviewItem> _items = [];
   String? _path, _error, _aiNotice;
   bool _loading = true,
@@ -91,11 +92,31 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
 
   @override
   void dispose() {
+    _disposePendingItems();
     for (final item in _items) {
       item.dispose();
     }
     _groupName.dispose();
     super.dispose();
+  }
+
+  void _disposePendingItems() {
+    for (final item in _pendingDispose) {
+      item.dispose();
+    }
+    _pendingDispose.clear();
+  }
+
+  void _clearItems() {
+    if (_items.isNotEmpty) {
+      _pendingDispose.addAll(_items);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _disposePendingItems(),
+      );
+    }
+    _items = [];
+    _groupOverride = null;
+    _dirty = false;
   }
 
   void _replaceItems(
@@ -106,16 +127,12 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     final maxDays = items
         .map((item) => item.parsed.days ?? 0)
         .fold(0, (a, b) => a > b ? a : b);
-    for (final item in _items) {
-      item.dispose();
-    }
+    _clearItems();
     _items = items.map(_ReviewItem.new).toList();
-    _groupOverride = null;
     _groupName.text = '${now.month}월 ${now.day}일 처방약';
     _period.start = DateUtils.dateOnly(now);
     final duration = maxDays > 0 ? maxDays : 3;
     _period.end = DateTime(now.year, now.month, now.day + duration - 1);
-    _dirty = false;
     _loading = false;
     _matching = matching;
   }
@@ -141,6 +158,47 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
         _ => '사진을 열지 못했어요. 다시 촬영하거나 선택해 주세요.',
       };
 
+  void _handlePickError(String message) {
+    if (!mounted) return;
+    setState(() {
+      if (_items.isNotEmpty && _error == null) {
+        _aiNotice = message;
+        _aiNoticeIsError = true;
+      } else {
+        _loadGeneration++;
+        _clearItems();
+        _path = null;
+        _canRetryRemoteAi = false;
+        _aiNotice = null;
+        _aiNoticeIsError = false;
+        _error = message;
+        _loading = false;
+        _matching = false;
+        _analyzingWithAi = false;
+      }
+    });
+  }
+
+  void _handleScanError(
+    String message, {
+    required bool preserveItems,
+    required bool previousCanRetryRemoteAi,
+  }) {
+    setState(() {
+      if (preserveItems) {
+        _canRetryRemoteAi = previousCanRetryRemoteAi;
+        _aiNotice = message;
+        _aiNoticeIsError = true;
+      } else {
+        _clearItems();
+        _canRetryRemoteAi = false;
+        _aiNotice = null;
+        _aiNoticeIsError = false;
+        _error = message;
+      }
+    });
+  }
+
   Future<void> _load({
     PrescriptionImageSource? source,
     bool forceRemoteAi = false,
@@ -153,38 +211,10 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       try {
         selected = await widget.service.pickImage(source);
       } on PlatformException catch (error) {
-        if (mounted) {
-          final message = _platformErrorMessage(error);
-          setState(() {
-            if (_items.isNotEmpty) {
-              _aiNotice = message;
-              _aiNoticeIsError = true;
-            } else {
-              _loadGeneration++;
-              _error = message;
-              _loading = false;
-              _matching = false;
-              _analyzingWithAi = false;
-            }
-          });
-        }
+        _handlePickError(_platformErrorMessage(error));
         return;
       } catch (_) {
-        if (mounted) {
-          const message = '사진을 처리하지 못했어요. 다시 시도해 주세요.';
-          setState(() {
-            if (_items.isNotEmpty) {
-              _aiNotice = message;
-              _aiNoticeIsError = true;
-            } else {
-              _loadGeneration++;
-              _error = message;
-              _loading = false;
-              _matching = false;
-              _analyzingWithAi = false;
-            }
-          });
-        }
+        _handlePickError('사진을 처리하지 못했어요. 다시 시도해 주세요.');
         return;
       } finally {
         _picking = false;
@@ -200,9 +230,10 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     final path = _path;
     if (path == null) return;
     final generation = ++_loadGeneration;
-    final hadItems = _items.isNotEmpty;
+    final hadItems = source == null && _items.isNotEmpty;
     final previousCanRetryRemoteAi = _canRetryRemoteAi;
     setState(() {
+      if (source != null) _clearItems();
       _loading = true;
       _matching = false;
       _analyzingWithAi = forceRemoteAi;
@@ -263,29 +294,19 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
       }
     } on PlatformException catch (error) {
       if (mounted && generation == _loadGeneration) {
-        final message = _platformErrorMessage(error);
-        setState(() {
-          if (forceRemoteAi && hadItems) {
-            _canRetryRemoteAi = previousCanRetryRemoteAi;
-            _aiNotice = message;
-            _aiNoticeIsError = true;
-          } else {
-            _error = message;
-          }
-        });
+        _handleScanError(
+          _platformErrorMessage(error),
+          preserveItems: forceRemoteAi && hadItems,
+          previousCanRetryRemoteAi: previousCanRetryRemoteAi,
+        );
       }
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        const message = '사진을 처리하지 못했어요. 다시 시도해 주세요.';
-        setState(() {
-          if (forceRemoteAi && hadItems) {
-            _canRetryRemoteAi = previousCanRetryRemoteAi;
-            _aiNotice = message;
-            _aiNoticeIsError = true;
-          } else {
-            _error = message;
-          }
-        });
+        _handleScanError(
+          '사진을 처리하지 못했어요. 다시 시도해 주세요.',
+          preserveItems: forceRemoteAi && hadItems,
+          previousCanRetryRemoteAi: previousCanRetryRemoteAi,
+        );
       }
     } finally {
       if (mounted && generation == _loadGeneration) {
@@ -302,7 +323,7 @@ class _PrescriptionReviewState extends State<PrescriptionReview> {
     if (_loading || _picking || _saving) return;
     final source = await choosePrescriptionPhoto(context);
     if (source == null || !mounted) return;
-    if (_dirty) {
+    if (_dirty && _items.isNotEmpty) {
       final discard = await showConfirmDialog(
         context,
         title: '새 사진으로 다시 읽을까요?',

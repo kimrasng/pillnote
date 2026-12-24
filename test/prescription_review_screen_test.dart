@@ -1131,11 +1131,7 @@ void main() {
               '타이레놀정500mg',
               status: 'matched',
               candidates: [
-                {
-                  'itemSeq': 3,
-                  'name': '타이레놀정500밀리그램',
-                  'manufacturer': '제조사 C',
-                },
+                {'itemSeq': 3, 'name': '타이레놀정500밀리그램', 'manufacturer': '제조사 C'},
               ],
             ),
             _match('아목시실린캡슐'),
@@ -1219,10 +1215,7 @@ void main() {
       await _tap(tester, 'AI 정밀 분석');
       await _tap(tester, '다시 분석');
       expect(parseCalls, 1);
-      expect(
-        find.text('AI 분석 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.'),
-        findsOneWidget,
-      );
+      expect(find.text('AI 분석 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
       expect(find.byType(InlineError), findsOneWidget);
       expect(find.text('1개 약 한 번에 등록'), findsOneWidget);
       expect(find.text('AI 정밀 분석'), findsOneWidget);
@@ -1256,10 +1249,7 @@ void main() {
         gateway: _Ocr(() {
           ocrCalls++;
           if (ocrCalls == 1) {
-            return [
-              _line('타이레놀정500mg 1 3 3', .2),
-              _line('아목시실린캡슐 1 3 3', .3),
-            ];
+            return [_line('타이레놀정500mg 1 3 3', .2), _line('아목시실린캡슐 1 3 3', .3)];
           }
           if (ocrCalls == 2) {
             throw PlatformException(
@@ -1312,10 +1302,7 @@ void main() {
 
       await _tap(tester, 'AI 정밀 분석');
       expect(find.text('2개 약을 찾았어요'), findsOneWidget);
-      expect(
-        find.text('분석할 처방전 문구를 찾지 못해 AI 분석을 진행하지 못했어요.'),
-        findsOneWidget,
-      );
+      expect(find.text('분석할 처방전 문구를 찾지 못해 AI 분석을 진행하지 못했어요.'), findsOneWidget);
       expect(
         find.text('AI 정밀 분석에서 추가로 찾은 약이 없어 기존 인식 결과를 유지했어요.'),
         findsNothing,
@@ -1349,6 +1336,164 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('처방전에서 약 이름을 찾지 못했어요.'), findsOneWidget);
       expect(find.text('AI 정밀 분석 다시 시도'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'retake scan failure clears stale items and dirty state so retry and picker errors behave cleanly',
+    (tester) async {
+      var pickCalls = 0;
+      var ocrCalls = 0;
+      final service = PrescriptionScanService(
+        picker: _Picker((_) {
+          pickCalls++;
+          if (pickCalls <= 2) return _path;
+          throw PlatformException(code: 'camera_access_denied');
+        }),
+        gateway: _Ocr(() {
+          ocrCalls++;
+          if (ocrCalls == 1) {
+            return [_line('타이레놀정500mg 1 3 3', .2), _line('아목시실린캡슐 1 3 3', .3)];
+          }
+          throw PlatformException(
+            code: 'OCR_FAILED',
+            message: '새 사진을 읽지 못했어요.',
+          );
+        }),
+        api: _api((request) {
+          if (request.method == 'GET') return _json({}, 404);
+          expect(request.url.path, '/v1/drugs/match');
+          return _json({
+            'data': [
+              _match(
+                '타이레놀정500mg',
+                status: 'matched',
+                candidates: [
+                  {
+                    'itemSeq': 3,
+                    'name': '타이레놀정500밀리그램',
+                    'manufacturer': '제조사 C',
+                  },
+                ],
+              ),
+              _match('아목시실린캡슐'),
+            ],
+          });
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PrescriptionReview(
+                      service: service,
+                      source: PrescriptionImageSource.gallery,
+                      now: () => now,
+                    ),
+                  ),
+                ),
+                child: const Text('처방전 스캔 열기'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, '처방전 스캔 열기');
+      expect(find.text('2개 약을 찾았어요'), findsOneWidget);
+
+      await tester.tap(find.text('복용량 및 일정').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '12');
+      await tester.pumpAndSettle();
+
+      await _tap(tester, '다시 찍기');
+      await _tap(tester, '앨범에서 사진 선택');
+      expect(find.text('새 사진으로 다시 읽을까요?'), findsOneWidget);
+      await _tap(tester, '사진 바꾸기');
+
+      expect(find.byType(ErrorNotice), findsOneWidget);
+      expect(find.text('새 사진을 읽지 못했어요.'), findsOneWidget);
+      expect(find.text('2개 약을 찾았어요'), findsNothing);
+
+      await _tap(tester, '다시 촬영/선택');
+      await _tap(tester, '카메라로 촬영');
+      expect(find.text('새 사진으로 다시 읽을까요?'), findsNothing);
+      expect(
+        find.text('카메라 접근을 허용한 뒤 다시 촬영해 주세요. 앨범에서도 사진을 선택할 수 있어요.'),
+        findsOneWidget,
+      );
+      expect(find.text('새 사진을 읽지 못했어요.'), findsNothing);
+      expect(find.text('다시 시도'), findsNothing);
+
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final popped = await navigator.maybePop();
+      await tester.pumpAndSettle();
+      expect(popped, isTrue);
+      expect(find.text('변경 사항을 버릴까요?'), findsNothing);
+      expect(find.text('처방전 스캔 열기'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'retake picker permission error preserves existing items and shows inline error',
+    (tester) async {
+      var pickCalls = 0;
+      final service = PrescriptionScanService(
+        picker: _Picker((_) {
+          if (++pickCalls == 1) return _path;
+          throw PlatformException(code: 'camera_access_denied');
+        }),
+        gateway: _Ocr(
+          () => [_line('타이레놀정500mg 1 3 3', .2), _line('아목시실린캡슐 1 3 3', .3)],
+        ),
+        api: _api((request) {
+          if (request.method == 'GET') return _json({}, 404);
+          expect(request.url.path, '/v1/drugs/match');
+          return _json({
+            'data': [
+              _match(
+                '타이레놀정500mg',
+                status: 'matched',
+                candidates: [
+                  {
+                    'itemSeq': 3,
+                    'name': '타이레놀정500밀리그램',
+                    'manufacturer': '제조사 C',
+                  },
+                ],
+              ),
+              _match('아목시실린캡슐'),
+            ],
+          });
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrescriptionReview(
+            service: service,
+            source: PrescriptionImageSource.gallery,
+            now: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2개 약을 찾았어요'), findsOneWidget);
+
+      await _tap(tester, '다시 찍기');
+      await _tap(tester, '카메라로 촬영');
+      expect(find.text('2개 약을 찾았어요'), findsOneWidget);
+      expect(find.byType(ErrorNotice), findsNothing);
+      expect(find.byType(InlineError), findsOneWidget);
+      expect(
+        find.text('카메라 접근을 허용한 뒤 다시 촬영해 주세요. 앨범에서도 사진을 선택할 수 있어요.'),
+        findsOneWidget,
+      );
     },
   );
 }
