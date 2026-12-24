@@ -8,6 +8,7 @@ import android.os.Build
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        PrescriptionOcrHandler.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kr.kimrasng.pillnote/device_metadata")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getMetadata") {

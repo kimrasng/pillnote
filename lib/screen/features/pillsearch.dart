@@ -1,14 +1,18 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/models/medication.dart';
 import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/screen/features/pillinfo.dart';
+import 'package:pillnote/screen/features/prescription_review.dart';
 import 'package:pillnote/screen/management/medication_form.dart';
+import 'package:pillnote/services/prescription_ocr_service.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 
 class Pillsearch extends StatefulWidget {
-  const Pillsearch({super.key, this.apiClient});
+  const Pillsearch({super.key, this.apiClient, this.ocrService});
   final ApiClient? apiClient;
+  final PrescriptionScanService? ocrService;
   @override
   State<Pillsearch> createState() => _PillsearchState();
 }
@@ -20,6 +24,28 @@ class _PillsearchState extends State<Pillsearch> {
   bool _loading = false, _searched = false;
   String? _error;
   int _request = 0;
+
+  Future<void> _scanPrescription() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final source = await choosePrescriptionPhoto(context);
+    if (!mounted || source == null) return;
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PrescriptionReview(
+          service: widget.ocrService ?? AppServices.instance.prescriptionScan,
+          source: source,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (saved == true) {
+      Navigator.pop(context, true);
+    } else if (saved == false) {
+      await _open(const MedicationForm());
+    }
+  }
+
   void _changed(String value) {
     _debounce?.cancel();
     _request++;
@@ -114,6 +140,25 @@ class _PillsearchState extends State<Pillsearch> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (widget.ocrService != null ||
+                    PrescriptionScanService.supportsNativeOcr) ...[
+                  SoftPanel(
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.document_scanner_outlined,
+                        color: blue,
+                      ),
+                      title: const KoreanText('처방전 · 약봉투로 한 번에 추가'),
+                      subtitle: const KoreanText(
+                        '카메라 촬영이나 사진으로 약과 일정을 자동 입력해요',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _scanPrescription,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
               ],
             ),
           ),

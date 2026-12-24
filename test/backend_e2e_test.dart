@@ -19,10 +19,22 @@ void main() {
         'node',
         ['src/server.js'],
         workingDirectory: '${Directory.current.parent.path}/pillnotebackend',
+        includeParentEnvironment: false,
         environment: {
-          ...Platform.environment,
+          for (final key in const [
+            'PATH',
+            'HOME',
+            'TMPDIR',
+            'TEMP',
+            'TMP',
+            'SystemRoot',
+            'COMSPEC',
+          ])
+            key: ?Platform.environment[key],
           'NODE_ENV': 'test',
           'HOST': '127.0.0.1',
+          'TRUST_PROXY': 'false',
+          'EMAIL_DEBUG_CODES': 'true',
           'PORT': '$port',
           'DATABASE_PATH': '${databaseDirectory.path}/e2e.sqlite',
           'JWT_SECRET':

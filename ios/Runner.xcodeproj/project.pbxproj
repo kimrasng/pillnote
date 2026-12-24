@@ -17,6 +17,7 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		D05E00000000000000000001 /* DoseLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05E00000000000000000006 /* DoseLiveActivityCoordinator.swift */; };
+		BFC7A521F9124330A57E58EB /* PrescriptionOcrChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F489B9B27C804964B312AE2F /* PrescriptionOcrChannel.swift */; };
 		D05E00000000000000000002 /* DoseActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05E00000000000000000007 /* DoseActivityAttributes.swift */; };
 		D05E00000000000000000003 /* DoseActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05E00000000000000000007 /* DoseActivityAttributes.swift */; };
 		D05E00000000000000000004 /* DoseLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05E00000000000000000008 /* DoseLiveActivityWidget.swift */; };
@@ -84,6 +85,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D05E00000000000000000006 /* DoseLiveActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoseLiveActivityCoordinator.swift; sourceTree = "<group>"; };
+		F489B9B27C804964B312AE2F /* PrescriptionOcrChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrescriptionOcrChannel.swift; sourceTree = "<group>"; };
 		D05E00000000000000000007 /* DoseActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoseActivityAttributes.swift; sourceTree = "<group>"; };
 		D05E00000000000000000008 /* DoseLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoseLiveActivityWidget.swift; sourceTree = "<group>"; };
 		D05E00000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				D05E00000000000000000006 /* DoseLiveActivityCoordinator.swift */,
+				F489B9B27C804964B312AE2F /* PrescriptionOcrChannel.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -353,6 +356,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				D05E00000000000000000001 /* DoseLiveActivityCoordinator.swift in Sources */,
+				BFC7A521F9124330A57E58EB /* PrescriptionOcrChannel.swift in Sources */,
 				D05E00000000000000000002 /* DoseActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -195,7 +195,9 @@ class LocalMedicationStore implements MedicationStore {
   }
 
   Future<void> _writeJson(String key, Object value) async {
-    await _prefs.setString(key, jsonEncode(value));
+    if (!await _prefs.setString(key, jsonEncode(value))) {
+      throw StateError('로컬 데이터를 저장하지 못했습니다.');
+    }
   }
 
   List<Map<String, dynamic>> _readList(String key) {

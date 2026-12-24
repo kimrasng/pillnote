@@ -5,18 +5,26 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pillnote/services/api/api_transport.dart';
 import 'package:pillnote/services/api_client.dart';
 import 'package:pillnote/services/session_store.dart';
+
+class _RealHttpOverrides extends HttpOverrides {}
 
 void main() {
   testWidgets('the request deadline includes a stalled response body', (
     tester,
   ) async {
     final body = StreamController<List<int>>();
+    var aborted = false;
     final client = ApiClient(
       baseUrl: 'https://api.pillnote.test',
       sessionStore: SessionStore.inMemory(),
-      client: MockClient.streaming((_, _) async {
+      client: MockClient.streaming((request, _) async {
+        expect(request, isA<http.Abortable>());
+        final trigger = (request as http.Abortable).abortTrigger;
+        expect(trigger, isNotNull);
+        unawaited(trigger!.whenComplete(() => aborted = true));
         return http.StreamedResponse(body.stream, 200);
       }),
     );
@@ -33,7 +41,61 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 15));
     await assertion;
+    expect(aborted, isTrue);
     await body.close();
+  });
+
+  test('client timeout aborts the underlying IO socket request', () async {
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final requestArrived = Completer<void>();
+      final socketClosed = Completer<void>();
+      final sockets = <Socket>[];
+      final subscription = server.listen((socket) {
+        sockets.add(socket);
+        if (!requestArrived.isCompleted) requestArrived.complete();
+        socket.listen(
+          (_) {},
+          onDone: () {
+            if (!socketClosed.isCompleted) socketClosed.complete();
+          },
+          onError: (_) {
+            if (!socketClosed.isCompleted) socketClosed.complete();
+          },
+        );
+      });
+      final ioClient = http.Client();
+      addTearDown(() async {
+        ioClient.close();
+        for (final socket in sockets) {
+          socket.destroy();
+        }
+        await subscription.cancel();
+        await server.close();
+      });
+
+      final transport = ApiTransport(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        sessionStore: SessionStore.inMemory(),
+        client: ioClient,
+      );
+      await expectLater(
+        transport.request(
+          'GET',
+          '/health',
+          timeout: const Duration(milliseconds: 100),
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.code,
+            'code',
+            'NETWORK_TIMEOUT',
+          ),
+        ),
+      );
+      await requestArrived.future.timeout(const Duration(seconds: 2));
+      await socketClosed.future.timeout(const Duration(seconds: 2));
+    }, _RealHttpOverrides());
   });
 
   for (final error in [
