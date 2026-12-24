@@ -46,7 +46,7 @@ jobs:
         id: get_version
         run: |
           VERSION=${GITHUB_REF#refs/tags/v}
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Validate release credentials
         env:
@@ -87,3 +87,11 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sync-web-showcase:
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sync-web-showcase.yml
+    secrets:
+      WEB_SYNC_TOKEN: ${{ secrets.WEB_SYNC_TOKEN }}
