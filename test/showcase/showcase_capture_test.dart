@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -16,11 +18,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:pillnote/app/app_services.dart';
 import 'package:pillnote/domain/prescription_parser.dart';
 import 'package:pillnote/main.dart';
-import 'package:pillnote/screen/features/pillinfo.dart';
 import 'package:pillnote/screen/features/pillsearch.dart';
-import 'package:pillnote/screen/management/medication_form.dart';
-import 'package:pillnote/screen/management/pill_groups.dart';
-import 'package:pillnote/screen/management/pilmanagement.dart';
 import 'package:pillnote/screen/pages/distanc.dart';
 import 'package:pillnote/screen/pages/pill.dart';
 import 'package:pillnote/screen/pages/submenu/dose_reminders.dart';
@@ -49,7 +47,7 @@ void main() {
   ) async {
     final outputDir = Platform.environment['SHOWCASE_OUT_DIR']?.trim() ?? '';
     final shouldExport = outputDir.isNotEmpty;
-    final captured = <String>{};
+    late final _ClipRecorder recorder;
 
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     tester.view.physicalSize = const Size(
@@ -95,6 +93,10 @@ void main() {
         }
       });
       await _preloadCatalogueImages(tester, tylenolSearch);
+      recorder = _ClipRecorder(
+        tester,
+        outputDir: shouldExport ? '$outputDir/clips' : null,
+      );
 
       final reminderGateway = FakeDoseReminderGateway(
         tz.getLocation('Asia/Seoul'),
@@ -142,35 +144,7 @@ void main() {
         }
       }
 
-      Future<void> captureScreen(String id, {bool settle = true}) async {
-        for (final element in find.byType(ScaffoldMessenger).evaluate()) {
-          ((element as StatefulElement).state as ScaffoldMessengerState)
-              .removeCurrentSnackBar();
-        }
-        if (settle) {
-          await tester.pumpAndSettle();
-        } else {
-          await tester.pump(const Duration(milliseconds: 250));
-        }
-        captured.add(id);
-        if (!shouldExport) return;
-        final boundary =
-            tester.renderObject(find.byKey(_captureKey))
-                as RenderRepaintBoundary;
-        final bytes = await tester.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 2.0);
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          return data!.buffer.asUint8List();
-        });
-        final file = File('$outputDir/screens/$id.png');
-        await tester.runAsync(() async {
-          await file.parent.create(recursive: true);
-          await file.writeAsBytes(bytes!);
-        });
-      }
-
-      // 1. Today's doses + Record before/after + Box list/detail
+      // 1. Today's doses, dose check, and box on the real app shell
       await resetLocalState();
       addTearDown(() => AppServices.instance.dispose());
 
@@ -179,25 +153,70 @@ void main() {
       );
       await tester.pumpAndSettle();
       final theme = Theme.of(tester.element(find.byType(NavigationBar)));
-
+      final verticalScrollable = find
+          .byWidgetPredicate(
+            (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+          )
+          .first;
       expect(find.text('아침 처방약'), findsWidgets);
-      await captureScreen('today-home');
-      await captureScreen('record-before');
 
+      await recorder.start('today-home');
+      await recorder.hold(const Duration(milliseconds: 800));
+      await recorder.drag(
+        verticalScrollable,
+        const Offset(0, -180),
+        const Duration(milliseconds: 700),
+      );
+      await recorder.hold(const Duration(milliseconds: 500));
+      await recorder.drag(
+        verticalScrollable,
+        const Offset(0, 180),
+        const Duration(milliseconds: 600),
+      );
+      await recorder.hold(const Duration(milliseconds: 900));
+      await recorder.stop();
+
+      await recorder.start('record-before');
+      await recorder.hold(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(const ValueKey('dose-morning|08:00')));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 2600));
       expect(AppServices.instance.medications.getPills().first['stock'], 13);
-      await captureScreen('record-after');
+      await recorder.stop();
 
-      await _tapNavigationTab(tester, '내 약 상자');
+      await recorder.start('record-after');
+      await recorder.hold(const Duration(milliseconds: 400));
+      await recorder.drag(
+        verticalScrollable,
+        const Offset(0, -260),
+        const Duration(milliseconds: 800),
+      );
+      await recorder.hold(const Duration(milliseconds: 1200));
+      await recorder.stop();
+
+      await recorder.start('box-list');
+      await recorder.hold(const Duration(milliseconds: 500));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('내 약 상자'),
+        ),
+      );
+      await recorder.hold(const Duration(milliseconds: 1500));
       expect(find.text('아침 처방약'), findsOneWidget);
-      await captureScreen('box-list');
+      await recorder.stop();
 
-      await _pumpPage(tester, theme, const Pilmanagement(pillId: 'morning'));
+      await recorder.start('box-detail');
+      await recorder.hold(const Duration(milliseconds: 400));
+      await tester.tap(find.text('아침 처방약'));
+      await recorder.hold(const Duration(milliseconds: 1500));
       expect(find.text('13정 남았어요'), findsOneWidget);
-      await captureScreen('box-detail');
+      await recorder.drag(
+        verticalScrollable,
+        const Offset(0, -240),
+        const Duration(milliseconds: 700),
+      );
+      await recorder.hold(const Duration(milliseconds: 900));
+      await recorder.stop();
 
       // 2. Prescription scan (entry -> review -> saved prescription group)
       final tylenolEr =
@@ -244,87 +263,158 @@ void main() {
         gateway: _ShowcaseOcrGateway(prescriptionLines),
       );
 
+      await resetLocalState();
       await _pumpPage(tester, theme, const Pill());
-      tester
-          .state<NavigatorState>(find.byType(Navigator))
-          .push<void>(
-            MaterialPageRoute(
-              builder: (_) => Pillsearch(
-                apiClient: prescriptionApi,
-                ocrService: prescriptionService,
-              ),
-            ),
-          );
-      await tester.pumpAndSettle();
+      final pillNavigator = tester.state<NavigatorState>(
+        find.byType(Navigator),
+      );
       final scanEntry = find.text('처방전 · 약봉투로 한 번에 추가');
-      expect(scanEntry, findsOneWidget);
-      await captureScreen('prescription-entry');
 
+      await recorder.start('prescription-entry');
+      await recorder.hold(const Duration(milliseconds: 600));
+      pillNavigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => Pillsearch(
+            apiClient: prescriptionApi,
+            ocrService: prescriptionService,
+          ),
+        ),
+      );
+      await recorder.hold(const Duration(milliseconds: 1800));
+      expect(scanEntry, findsOneWidget);
+      await recorder.stop();
+
+      await recorder.start('prescription-review');
+      await recorder.hold(const Duration(milliseconds: 300));
       await tester.tap(scanEntry);
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 1000));
       await tester.tap(find.text('앨범에서 사진 선택'));
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 2800));
       expect(find.text('3개 약을 찾았어요'), findsOneWidget);
       expect(find.text('3개 약 한 번에 등록'), findsOneWidget);
-      await captureScreen('prescription-review');
+      await recorder.drag(
+        find
+            .byWidgetPredicate(
+              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+            )
+            .first,
+        const Offset(0, -200),
+        const Duration(milliseconds: 700),
+      );
+      await recorder.hold(const Duration(milliseconds: 900));
+      await recorder.stop();
 
+      await recorder.start('prescription-saved');
+      await recorder.hold(const Duration(milliseconds: 300));
       await tester.tap(find.text('3개 약 한 번에 등록'));
-      await tester.pumpAndSettle();
-
+      await recorder.hold(const Duration(milliseconds: 1800));
+      tester.element(find.byType(Pill)).markNeedsBuild();
+      await recorder.hold(const Duration(milliseconds: 600));
+      await recorder.drag(
+        find
+            .byWidgetPredicate(
+              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+            )
+            .first,
+        const Offset(0, -340),
+        const Duration(milliseconds: 800),
+      );
+      await recorder.hold(const Duration(milliseconds: 1200));
       final savedGroup = AppServices.instance.medications.getGroups().single;
       expect(savedGroup['pillIds'], hasLength(3));
-      await _pumpPage(tester, theme, const PillGroups());
-      expect(find.text(savedGroup['name'] as String), findsOneWidget);
-      await captureScreen('prescription-saved');
+      await recorder.stop();
 
-      // 3. Search & add (search results -> drug detail -> schedule form)
+      // 3. Search & add: one continuous, recorded walk-through of the real app
       await resetLocalState();
-      await _pumpPage(tester, theme, Pillsearch(apiClient: prescriptionApi));
-      await tester.enterText(find.byType(TextField).first, '타이레놀');
+      await _pumpPage(tester, theme, const Pill());
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      await recorder.start('add-search');
+      await recorder.hold(const Duration(milliseconds: 700));
+      navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => Pillsearch(apiClient: prescriptionApi),
+        ),
+      );
+      await recorder.hold(const Duration(milliseconds: 900));
+      await tester.tap(find.byType(TextField).first);
+      await recorder.hold(const Duration(milliseconds: 400));
+      const query = '타이레놀';
+      for (var length = 1; length <= query.length; length++) {
+        await tester.enterText(
+          find.byType(TextField).first,
+          query.substring(0, length),
+        );
+        await recorder.hold(const Duration(milliseconds: 170));
+      }
       FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 1800));
       expect(find.textContaining('타이레놀정500밀리그람'), findsOneWidget);
-      await captureScreen('add-search');
+      await recorder.stop();
 
-      await _pumpPage(
-        tester,
-        theme,
-        Pillinfo(
-          pillSEQ: '202106092',
-          isLocal: false,
-          canSelect: true,
-          apiClient: prescriptionApi,
-        ),
+      await recorder.start('add-drug-info');
+      await recorder.hold(const Duration(milliseconds: 500));
+      await tester.tap(find.textContaining('타이레놀정500밀리그람'));
+      await recorder.hold(const Duration(milliseconds: 1700));
+      expect(find.text('이 약 선택 · 일정 설정'), findsOneWidget);
+      await recorder.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -420),
+        const Duration(milliseconds: 900),
       );
-      expect(find.textContaining('타이레놀정500밀리그람'), findsWidgets);
-      await captureScreen('add-drug-info');
+      await recorder.hold(const Duration(milliseconds: 700));
+      await recorder.stop();
 
-      await _pumpPage(
-        tester,
-        theme,
-        MedicationForm(
-          startWithSchedule: true,
-          pill: const {
-            'ITEM_SEQ': '202106092',
-            'ITEM_NAME': '타이레놀정500밀리그람(아세트아미노펜)',
-            'ENTP_NAME': '켄뷰코리아판매유한회사',
-            'times': ['08:00', '20:00'],
-            'dosage': 1,
-            'unit': '정',
-            'stock': 14,
-            'trackStock': true,
-          },
-        ),
-        settle: false,
+      await recorder.start('add-schedule');
+      await recorder.hold(const Duration(milliseconds: 300));
+      await tester.tap(find.text('이 약 선택 · 일정 설정'));
+      await recorder.hold(const Duration(milliseconds: 1200));
+      await tester.tap(find.text('시간 추가'));
+      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.drag(
+        find.byType(CupertinoPicker).at(1),
+        const Offset(0, -52),
+        const Duration(milliseconds: 600),
       );
-      expect(find.text('등록하기'), findsOneWidget);
-      await captureScreen('add-schedule', settle: false);
+      await recorder.hold(const Duration(milliseconds: 700));
+      await tester.tap(find.text('확인'));
+      await recorder.hold(const Duration(milliseconds: 1000));
+      await tester.tap(find.text('등록하기'));
+      await recorder.hold(const Duration(milliseconds: 1600));
+      expect(find.text('등록 완료'), findsWidgets);
+      await tester.tap(find.text('완료'));
+      await recorder.hold(const Duration(milliseconds: 700));
+      expect(AppServices.instance.medications.getPills(), hasLength(4));
+      tester.element(find.byType(Pill)).markNeedsBuild();
+      await recorder.hold(const Duration(milliseconds: 500));
+      await recorder.drag(
+        find
+            .byWidgetPredicate(
+              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+            )
+            .first,
+        const Offset(0, -220),
+        const Duration(milliseconds: 700),
+      );
+      expect(find.textContaining('타이레놀정500밀리그람'), findsOneWidget);
+      await recorder.hold(const Duration(milliseconds: 1200));
+      await recorder.stop();
 
       // 4. Dose reminders settings
       await _pumpPage(tester, theme, const DoseReminders());
       expect(find.text('내 복용 시간 알림'), findsOneWidget);
-      await captureScreen('alarm-settings');
+      await recorder.start('alarm-settings');
+      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.drag(
+        find
+            .byWidgetPredicate(
+              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+            )
+            .first,
+        const Offset(0, -200),
+        const Duration(milliseconds: 700),
+      );
+      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.stop();
 
       // 5. Caregiver link (real Pushalarm widget with isolated mocks)
       final ownerSession = SessionStore.inMemory();
@@ -380,7 +470,19 @@ void main() {
         ),
       );
       expect(find.textContaining('연결됨'), findsOneWidget);
-      await captureScreen('guardian-linked');
+      await recorder.start('guardian-linked');
+      await recorder.hold(const Duration(milliseconds: 1200));
+      await recorder.drag(
+        find
+            .byWidgetPredicate(
+              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+            )
+            .first,
+        const Offset(0, -240),
+        const Duration(milliseconds: 700),
+      );
+      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.stop();
 
       // 6. Nearby pharmacies (real Distanc widget with offline Seoul Station tiles)
       final pharmacyApi = ApiClient(
@@ -401,17 +503,21 @@ void main() {
           tileProvider: _FixtureTileProvider(mapTileImages),
         ),
       );
+      await recorder.start('pharmacy-map');
+      await recorder.hold(const Duration(milliseconds: 800));
       await tester.tap(find.text('이 지역 약국 찾기'));
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 2200));
       expect(find.text('센츄럴팜약국'), findsOneWidget);
-      await captureScreen('pharmacy-map');
+      await recorder.stop();
 
+      await recorder.start('pharmacy-detail');
+      await recorder.hold(const Duration(milliseconds: 300));
       await tester.ensureVisible(find.text('센츄럴팜약국').last);
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 300));
       await tester.tap(find.text('센츄럴팜약국').last);
-      await tester.pumpAndSettle();
+      await recorder.hold(const Duration(milliseconds: 1800));
       expect(find.text('02-393-5505'), findsOneWidget);
-      await captureScreen('pharmacy-detail');
+      await recorder.stop();
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -420,12 +526,12 @@ void main() {
     }
     expect(tester.takeException(), isNull);
 
-    final expectedImages = {
+    final expectedClips = {
       for (final feature in showcaseFeatures)
         for (final step in feature.steps)
-          if (step.kind == ShowcaseStepKind.image) step.id,
+          if (step.kind == ShowcaseStepKind.clip) step.id,
     };
-    expect(captured, equals(expectedImages));
+    expect(recorder.durationsMs.keys.toSet(), equals(expectedClips));
 
     if (shouldExport) {
       final appVersion =
@@ -440,6 +546,7 @@ void main() {
         sourceCommit: sourceCommit.isEmpty ? 'local' : sourceCommit,
         generatedAt: DateTime.now().toUtc(),
         imageExt: imageExt.isEmpty ? 'png' : imageExt,
+        clipDurationsMs: recorder.durationsMs,
       );
       await tester.runAsync(() async {
         final file = File('$outputDir/showcase.json');
@@ -456,6 +563,10 @@ Future<void> _loadShowcaseFonts(WidgetTester tester) async {
   await tester.runAsync(() async {
     for (final entry in const [
       ('Pretendard', 'fonts/Pretendard.ttf'),
+      ('CupertinoSystemText', 'fonts/Pretendard.ttf'),
+      ('CupertinoSystemDisplay', 'fonts/Pretendard.ttf'),
+      ('.SF Pro Text', 'fonts/Pretendard.ttf'),
+      ('.SF Pro Display', 'fonts/Pretendard.ttf'),
       ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
       (
         'packages/cupertino_icons/CupertinoIcons',
@@ -542,13 +653,6 @@ Future<void> _preloadCatalogueImages(
     codec!.dispose();
   }
   await tester.pump();
-}
-
-Future<void> _tapNavigationTab(WidgetTester tester, String label) async {
-  await tester.tap(
-    find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
-  );
-  await tester.pumpAndSettle();
 }
 
 Future<void> _pumpPage(
@@ -671,4 +775,132 @@ class _DecodedTileImage extends ImageProvider<_DecodedTileImage> {
 
   @override
   int get hashCode => key.hashCode;
+}
+
+class _ClipRecorder {
+  _ClipRecorder(this.tester, {this.outputDir});
+
+  static const frameInterval = Duration(microseconds: 33333);
+  static const framesPerSecond = 30;
+  static const pixelRatio = 2.0;
+
+  final WidgetTester tester;
+  final String? outputDir;
+  final Map<String, int> durationsMs = {};
+  String? _clip;
+  int _frames = 0;
+  Process? _encoder;
+  Uint8List? _lastFrame;
+
+  Future<void> start(String id) async {
+    expect(_clip, isNull);
+    _clip = id;
+    _frames = 0;
+    _lastFrame = null;
+    final dir = outputDir;
+    if (dir == null) return;
+    await tester.runAsync(() async {
+      await Directory(dir).create(recursive: true);
+      _encoder = await Process.start('ffmpeg', [
+        '-y',
+        '-loglevel',
+        'error',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        '-s',
+        '${(showcaseViewportWidth * pixelRatio).round()}x'
+            '${(showcaseViewportHeight * pixelRatio).round()}',
+        '-framerate',
+        '$framesPerSecond',
+        '-i',
+        '-',
+        '-an',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'slow',
+        '-crf',
+        '20',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        '$dir/$id.mp4',
+      ]);
+      unawaited(_encoder!.stderr.drain<void>());
+    });
+  }
+
+  Future<void> stop() async {
+    final id = _clip!;
+    durationsMs[id] = (_frames * 1000 / framesPerSecond).round();
+    _clip = null;
+    final encoder = _encoder;
+    if (encoder == null) return;
+    _encoder = null;
+    await tester.runAsync(() async {
+      await encoder.stdin.close();
+      expect(await encoder.exitCode, 0, reason: 'ffmpeg failed for $id');
+      final poster = await Process.run('ffmpeg', [
+        '-y',
+        '-loglevel',
+        'error',
+        '-i',
+        '$outputDir/$id.mp4',
+        '-frames:v',
+        '1',
+        '-q:v',
+        '3',
+        '$outputDir/$id.jpg',
+      ]);
+      expect(poster.exitCode, 0, reason: 'poster failed for ${poster.stderr}');
+    });
+  }
+
+  Future<void> frame() async {
+    await tester.pump(frameInterval);
+    final encoder = _encoder;
+    if (encoder != null) {
+      final unchanged = !tester.binding.hasScheduledFrame && _lastFrame != null;
+      if (!unchanged) {
+        final boundary =
+            tester.renderObject(find.byKey(_captureKey))
+                as RenderRepaintBoundary;
+        _lastFrame = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: pixelRatio);
+          final data = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          image.dispose();
+          return data!.buffer.asUint8List();
+        });
+      }
+      await tester.runAsync(() async {
+        encoder.stdin.add(_lastFrame!);
+        await encoder.stdin.flush();
+      });
+    }
+    _frames++;
+  }
+
+  Future<void> hold(Duration duration) async {
+    final count = (duration.inMicroseconds / frameInterval.inMicroseconds)
+        .round();
+    for (var i = 0; i < count; i++) {
+      await frame();
+    }
+  }
+
+  Future<void> drag(Finder finder, Offset offset, Duration duration) async {
+    final gesture = await tester.startGesture(tester.getCenter(finder));
+    final count = (duration.inMicroseconds / frameInterval.inMicroseconds)
+        .round();
+    for (var i = 0; i < count; i++) {
+      await gesture.moveBy(offset / count.toDouble());
+      await frame();
+    }
+    await gesture.up();
+  }
 }
