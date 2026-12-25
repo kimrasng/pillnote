@@ -1,0 +1,103 @@
+name: Sync Web Showcase
+
+on:
+  workflow_call:
+    secrets:
+      WEB_SYNC_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: 'Optional app version override (defaults to tag or pubspec.yaml)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pillnoteweb-showcase
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check sync token
+        env:
+          WEB_SYNC_TOKEN: ${{ secrets.WEB_SYNC_TOKEN }}
+        run: |
+          if [ -z "$WEB_SYNC_TOKEN" ]; then
+            echo "::error::Set the WEB_SYNC_TOKEN repository secret (fine-grained PAT with contents:write and pull-requests:write on kimrasng/pillnoteweb)."
+            exit 1
+          fi
+
+      - name: Checkout pillnote
+        uses: actions/checkout@v4
+        with:
+          path: pillnote
+
+      - name: Checkout pillnoteweb
+        uses: actions/checkout@v4
+        with:
+          repository: kimrasng/pillnoteweb
+          token: ${{ secrets.WEB_SYNC_TOKEN }}
+          path: pillnoteweb
+          persist-credentials: false
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: pillnoteweb/package-lock.json
+
+      - name: Install WebP encoder
+        run: sudo apt-get update && sudo apt-get install -y webp
+
+      - name: Install Flutter packages
+        working-directory: pillnote
+        run: flutter pub get
+
+      - name: Capture and sync showcase into pillnoteweb
+        working-directory: pillnote
+        env:
+          SHOWCASE_APP_VERSION: ${{ inputs.app_version }}
+        run: |
+          if [[ -z "$SHOWCASE_APP_VERSION" && "$GITHUB_REF" == refs/tags/v* ]]; then
+            export SHOWCASE_APP_VERSION="${GITHUB_REF#refs/tags/v}"
+          fi
+          ./scripts/sync_web_showcase.sh --target ../pillnoteweb
+
+      - name: Verify pillnoteweb tests and build
+        working-directory: pillnoteweb
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Open or update pillnoteweb sync PR
+        uses: peter-evans/create-pull-request@v7
+        with:
+          path: pillnoteweb
+          token: ${{ secrets.WEB_SYNC_TOKEN }}
+          branch: chore/sync-showcase
+          add-paths: |
+            src/generated/showcase.json
+            public/showcase/screens/
+          delete-branch: true
+          commit-message: "chore: sync showcase from pillnote (${{ github.sha }})"
+          title: "chore: sync app showcase from pillnote"
+          body: |
+            Automated showcase sync triggered from `kimrasng/pillnote` (`${{ github.sha }}`).
+
+            - Regenerated real Flutter app screenshots from `test/showcase/showcase_capture_test.dart`
+            - Updated `src/generated/showcase.json` and `public/showcase/screens/*`
+            - Verified `npm test` and `npm run build` on `pillnoteweb`

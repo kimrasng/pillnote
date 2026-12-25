@@ -7,7 +7,16 @@ import 'package:pillnote/services/session_store.dart';
 import 'package:pillnote/widgets/app_ui.dart';
 
 class Pushalarm extends StatefulWidget {
-  const Pushalarm({super.key});
+  const Pushalarm({
+    super.key,
+    this.apiClient,
+    this.sessionStore,
+    this.notifications,
+  });
+
+  final ApiClient? apiClient;
+  final SessionStore? sessionStore;
+  final PushNotificationService? notifications;
 
   @override
   State<Pushalarm> createState() => _PushalarmState();
@@ -20,6 +29,11 @@ class _PushalarmState extends State<Pushalarm> {
   String? _busyAction;
   String? _error;
 
+  ApiClient get _api => widget.apiClient ?? ApiClient.instance;
+  SessionStore get _sessions => widget.sessionStore ?? SessionStore.instance;
+  PushNotificationService get _notifications =>
+      widget.notifications ?? PushNotificationService.instance;
+
   @override
   void initState() {
     super.initState();
@@ -27,7 +41,7 @@ class _PushalarmState extends State<Pushalarm> {
   }
 
   Future<void> _load() async {
-    if (!SessionStore.instance.isLoggedIn) {
+    if (!_sessions.isLoggedIn) {
       setState(() {
         _isLoading = false;
         _error = '로그인이 필요해요.';
@@ -39,10 +53,10 @@ class _PushalarmState extends State<Pushalarm> {
       _error = null;
     });
     try {
-      await PushNotificationService.instance.refreshPermissionStatus();
+      await _notifications.refreshPermissionStatus();
       final results = await Future.wait([
-        ApiClient.instance.guardians(),
-        ApiClient.instance.guardianInvitations(),
+        _api.guardians(),
+        _api.guardianInvitations(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -69,8 +83,7 @@ class _PushalarmState extends State<Pushalarm> {
   }
 
   Future<void> _registerDevice() => _run('device', () async {
-    final registered = await PushNotificationService.instance
-        .registerCurrentDevice();
+    final registered = await _notifications.registerCurrentDevice();
     if (mounted) {
       _message(
         registered ? '이 기기에서 알림을 받을 수 있어요.' : '요청을 처리하지 못했어요. 다시 시도해 주세요.',
@@ -148,7 +161,7 @@ class _PushalarmState extends State<Pushalarm> {
     );
     if (values == null || values.first.isEmpty) return;
     await _run('invite', () async {
-      await ApiClient.instance.inviteGuardian(
+      await _api.inviteGuardian(
         email: values[0],
         name: values[1],
       );
@@ -160,7 +173,7 @@ class _PushalarmState extends State<Pushalarm> {
 
   Future<void> _respond(String id, bool accept) async {
     await _run('respond:$id:$accept', () async {
-      await ApiClient.instance.respondToGuardianInvitation(id, accept: accept);
+      await _api.respondToGuardianInvitation(id, accept: accept);
       if (!mounted) return;
       _message(accept ? '보호자 초대를 수락했어요.' : '보호자 초대를 거절했어요.');
       await _load();
@@ -172,7 +185,7 @@ class _PushalarmState extends State<Pushalarm> {
     bool enabled,
   ) async {
     await _run('toggle:${guardian['id']}', () async {
-      await ApiClient.instance.updateGuardian(
+      await _api.updateGuardian(
         guardian['id'].toString(),
         enabled: enabled,
       );
@@ -208,7 +221,7 @@ class _PushalarmState extends State<Pushalarm> {
     );
     if (name == null || name.isEmpty) return;
     await _run('rename:${guardian['id']}', () async {
-      await ApiClient.instance.updateGuardian(
+      await _api.updateGuardian(
         guardian['id'].toString(),
         name: name,
       );
@@ -227,7 +240,7 @@ class _PushalarmState extends State<Pushalarm> {
     );
     if (!confirmed) return;
     await _run('delete:${guardian['id']}', () async {
-      await ApiClient.instance.deleteGuardian(guardian['id'].toString());
+      await _api.deleteGuardian(guardian['id'].toString());
       await _load();
     });
   }
@@ -238,7 +251,7 @@ class _PushalarmState extends State<Pushalarm> {
 
   @override
   Widget build(BuildContext context) {
-    final notifications = PushNotificationService.instance;
+    final notifications = _notifications;
     final connected = _guardians.where((g) => g['status'] == 'accepted').length;
     return Scaffold(
       resizeToAvoidBottomInset: false,

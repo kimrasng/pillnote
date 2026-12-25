@@ -9,7 +9,16 @@ import 'package:pillnote/widgets/common/page_scroll_view.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class Distanc extends StatefulWidget {
-  const Distanc({super.key});
+  const Distanc({
+    super.key,
+    this.apiClient,
+    this.initialCenter = const LatLng(37.5665, 126.9780),
+    this.tileProvider,
+  });
+
+  final ApiClient? apiClient;
+  final LatLng initialCenter;
+  final TileProvider? tileProvider;
   @override
   State<Distanc> createState() => _DistancState();
 }
@@ -22,13 +31,14 @@ class _DistancState extends State<Distanc> {
   Map<String, dynamic>? _selected;
   bool _loading = false, _locating = false, _mapReady = false;
   bool _hasMoved = false;
-  String _locationText = '서울 시청 주변 지도예요';
   String? _error;
   bool _locationError = false, _permissionDenied = false;
   bool _centerIsLocation = false;
   LatLng? _retryCenter;
   bool _retryIsLocation = false;
   int _request = 0;
+
+  ApiClient get _api => widget.apiClient ?? ApiClient.instance;
   @override
   void dispose() {
     _map.dispose();
@@ -112,7 +122,7 @@ class _DistancState extends State<Distanc> {
       _retryIsLocation = isLocation;
     });
     try {
-      final results = await ApiClient.instance.searchPharmacies(
+      final results = await _api.searchPharmacies(
         latitude: center.latitude,
         longitude: center.longitude,
       );
@@ -124,7 +134,6 @@ class _DistancState extends State<Distanc> {
         _pharmacies = results;
         _searchCenter = center;
         _centerIsLocation = isLocation;
-        _locationText = isLocation ? '현재 위치 주변' : '지도에서 선택한 지역 주변';
         _selected = null;
         _hasMoved = false;
       });
@@ -392,7 +401,7 @@ class _DistancState extends State<Distanc> {
           FlutterMap(
             mapController: _map,
             options: MapOptions(
-              initialCenter: const LatLng(37.5665, 126.9780),
+              initialCenter: widget.initialCenter,
               initialZoom: 14,
               onMapReady: () => _mapReady = true,
               onTap: (_, _) {
@@ -408,6 +417,7 @@ class _DistancState extends State<Distanc> {
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'kr.kimrasng.pillnote.pillnote',
+                tileProvider: widget.tileProvider,
               ),
               MarkerLayer(markers: _markers()),
               const RichAttributionWidget(
@@ -540,16 +550,18 @@ class _DistancState extends State<Distanc> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _mapView(),
-              const SizedBox(height: 8),
-              Text(
-                _locationText,
-                style: const TextStyle(color: muted, fontSize: 12),
-              ),
-              if (_hasMoved && _searchCenter != null)
-                const Text(
-                  '지도를 옮겼어요. 위의 버튼으로 다시 검색해 주세요.',
-                  style: TextStyle(color: muted, fontSize: 12),
+              if (_searchCenter != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _centerIsLocation ? '현재 위치 주변' : '지도에서 선택한 지역 주변',
+                  style: const TextStyle(color: muted, fontSize: 12),
                 ),
+                if (_hasMoved)
+                  const Text(
+                    '지도를 옮겼어요. 위의 버튼으로 다시 검색해 주세요.',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+              ],
               const SizedBox(height: 8),
               SectionLabel(
                 '가까운 약국',
