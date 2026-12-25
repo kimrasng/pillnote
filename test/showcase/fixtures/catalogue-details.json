@@ -1,0 +1,164 @@
+{
+  "200610765": {
+    "data": {
+      "itemSeq": "200610765",
+      "name": "지르텍정(세티리진염산염)",
+      "manufacturer": "한국유씨비제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1Pe072ka2fV",
+      "identification": {
+        "itemSeq": "200610765",
+        "name": "지르텍정(세티리진염산염)",
+        "manufacturer": "한국유씨비제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1Pe072ka2fV",
+        "className": "항히스타민제",
+        "shape": "장방형",
+        "colorFront": "하양",
+        "colorBack": null,
+        "printFront": "Z분할선Z",
+        "printBack": null,
+        "form": "필름코팅정",
+        "lineFront": "-",
+        "lineBack": null
+      },
+      "consumerInfo": {
+        "itemSeq": "200610765",
+        "name": "지르텍정(세티리진염산염)",
+        "manufacturer": "한국유씨비제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1Pe072ka2fV",
+        "efficacy": "이 약은 계절성 및 다년성 알레르기성 비염, 알레르기성 결막염, 만성 특발성 두드러기, 피부가려움증과 하이드로코티손 외용제와 병용에 의한 습진, 피부염에 사용합니다.",
+        "usage": "성인 및 6세 이상의 소아는 1일 1회 1정(10 mg)을 취침 전에 복용하고, 이상반응에 민감한 환자의 경우는 1/2정(5 mg)씩을 아침, 저녁에 분할 복용합니다.\n\n연령, 증상에 따라 적절히 증감합니다.\n\n신장애 환자의 투여 간격은 환자의 신기능에 따라 조절되어야 하고, 신장애를 가진 소아 환자는 환자의 신 청소율과 체중을 고려하여 개별적으로 용량을 조절해야 하므로 자세한 사항은 허가사항을 참고하십시오.",
+        "warning": null,
+        "precautions": "이 약 및 히드록시진 또는 피페라진 유도체에 과민증 환자, 신부전 환자(크레아티닌 청소율 \n\n이 약을 복용하기 전에 신장애, 간장애 환자, 노인, 간질 및 발작 위험성이 있는 환자, 소변고임의 선행요인(척수 병변, 전립선 비대증)이 있는 환자, 임부, 수유부는 의사 또는 약사와 상의하십시오.",
+        "interactions": "테오필린, 리토나비르와 함께 복용하지 마십시오.\n\n과량의 알코올과 함께 복용하지 마십시오.",
+        "sideEffects": "졸음, 두통, 때때로 권태감, 마비감, 무력증, 초조, 감각이상, 드물게 가볍고 일시적인 나른함, 피로, 어지러움, 머리무거움, 흥분, 경련, 운동이상, 근육긴장이상, 실신, 떨림, 공격성, 혼돈, 우울, 환각, 불면증, 틱 장애, 기억상실, 기억장애, 자살관념, 악몽, 때때로 목마름, 입술건조감, 구역, 식욕부진, 위부불쾌감, 소화불량, 복통, 위통, 복부불쾌감, 설사, 드물게 구토, 위장장애, 입술염, 미각이상, 식욕증진, 드물게 빠른맥, 부정맥, 혈압상승, 때때로 두근거림, 혈관염, 때때로 백혈구 감소, 호중구 감소, 림프구 증가, 호산구 증가, 드물게 단구 증가, 혈소판 증가, 혈소판 감소, 광과민증, 드물게 과민증 및 과민성 쇼크, 때때로 부기, 가려움, 발진, 드물게 두드러기, 혈관신경성부종, 고정약물발진, 급성전신발진농포증, 드물게 흐린 시력, 결막충혈, 안조절 장애, 전후축의 안구운동, 현기증, 때때로 AST, ALT, ALP, 총빌리루빈, -GTP, LDH의 상승 등 간기능 장애, 황달, 간염, BUN 상승, 당뇨, 피섞인 소변, 드물게 배뇨 곤란, 야뇨증, 소변고임, 관절통, 인두염, 기침, 코피, 기관지경련, 청력이상, 시각이상, 때때로 가슴통증, 드물게 월경불순, 귀울림, 비염, 체중 증가가 나타나는 경우 복용을 즉각 중지하고 의사 또는 약사와 상의하십시오.\n\n이 약 투여 중단 후 가려움증, 두드러기가 나타날 수 있습니다.",
+        "storage": "실온에서 보관하십시오.\n\n어린이의 손이 닿지 않는 곳에 보관하십시오.",
+        "openedAt": "20201224",
+        "updatedAt": "2024-11-29"
+      },
+      "meta": {
+        "cached": false,
+        "stale": false,
+        "identificationAvailable": true,
+        "consumerInfoAvailable": true
+      }
+    }
+  },
+  "197000037": {
+    "data": {
+      "itemSeq": "197000037",
+      "name": "아로나민골드정",
+      "manufacturer": "일동제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/154609810414600027",
+      "identification": {
+        "itemSeq": "197000037",
+        "name": "아로나민골드정",
+        "manufacturer": "일동제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/154609810414600027",
+        "className": "혼합비타민제(비타민AD 혼합제제를 제외)",
+        "shape": "타원형",
+        "colorFront": "빨강",
+        "colorBack": null,
+        "printFront": "Aro-G",
+        "printBack": "Aro-G",
+        "form": "필름코팅정",
+        "lineFront": null,
+        "lineBack": null
+      },
+      "consumerInfo": {
+        "itemSeq": "197000037",
+        "name": "아로나민골드정",
+        "manufacturer": "일동제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/154609810414600027",
+        "efficacy": "이 약은 육체피로, 임신ㆍ수유기, 병중ㆍ병후(병을 앓는 동안이나 회복 후)의 체력 저하 시, 노년기(간유, 비타민 D, E 함유시)의 비타민 B1, B2, B6, E, C의 보급과 신경통, 근육통, 관절통(요통, 어깨결림 등) 증상의 완화, 각기, 눈의 피로에 사용합니다.",
+        "usage": "성인은 1회 1정씩, 1일 2회 복용합니다.",
+        "warning": null,
+        "precautions": "이 약에 과민증 환자, 만 3개월 미만의 젖먹이, 갈락토오스 불내성, Lapp 유당분해효소 결핍증 또는 포도당-갈락토오스 흡수장애 등의 유전적인 문제가 있는 환자는 이 약을 복용하지 마십시오.\n\n이 약을 복용하기 전에 고옥살산뇨증(뇨중에 과량의 수산염이 배설되는 상태), 임부 및 임신하고 있을 가능성이 있는 여성, 수유부, 미숙아, 유아, 통풍 또는 신장결석, 폴산이 부족한 환자, 혈전성 소인이 있는 환자, 황색5호에 과민증 환자 또는 경험자는 의사 또는 약사와 상의하십시오.\n\n정해진 용법과 용량을 잘 지키십시오.\n\n각종 요검사 시에 혈당의 검출을 방해할 수 있으며, 요를 황색으로 변하게 하여 임상검사치에 영향을 줄 수 있습니다.",
+        "interactions": "레보도파와 함께 복용하지 마십시오.\n\n에스트로겐을 포함한 경구용 피임제와 함께 복용 시 의사 또는 약사와 상의하십시오.",
+        "sideEffects": "위부불쾌감, 설사, 변비, 발진, 발적, 구역, 구토, 묽은 변, 구내염(입안염), 식욕부진, 복부팽만감, 생리가 예정보다 빨라지거나 양이 점점 많아질 수 있으며, 출혈이 오래 지속되는 증상이 나타나는 경우 즉각 복용을 중지하고 의사 또는 약사와 상의하십시오.",
+        "storage": "습기와 빛을 피해 실온에서 보관하십시오.\n\n어린이의 손이 닿지 않는 곳에 보관하십시오.",
+        "openedAt": "20201224",
+        "updatedAt": "2024-11-29"
+      },
+      "meta": {
+        "cached": false,
+        "stale": false,
+        "identificationAvailable": true,
+        "consumerInfoAvailable": true
+      }
+    }
+  },
+  "197400246": {
+    "data": {
+      "itemSeq": "197400246",
+      "name": "마그밀정(수산화마그네슘)",
+      "manufacturer": "삼남제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OZiugAPfPm",
+      "identification": {
+        "itemSeq": "197400246",
+        "name": "마그밀정(수산화마그네슘)",
+        "manufacturer": "삼남제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OZiugAPfPm",
+        "className": "제산제",
+        "shape": "원형",
+        "colorFront": "하양",
+        "colorBack": null,
+        "printFront": "마크",
+        "printBack": "마크",
+        "form": "나정",
+        "lineFront": null,
+        "lineBack": null
+      },
+      "consumerInfo": {
+        "itemSeq": "197400246",
+        "name": "마그밀정(수산화마그네슘)",
+        "manufacturer": "삼남제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OZiugAPfPm",
+        "efficacy": "이 약은 위·십이지장궤양, 위염, 위산과다의 제산작용 및 증상의 개선, 변비증에 사용합니다.",
+        "usage": "위.십이지장궤양, 위염, 위산과다에는 산화마그네슘으로서 1일 2~5정(1~2.5 g)을 수회(여러 차례) 분할 복용, 변비증에는 1일 2~4정(1~2 g)을 1~2회 분할 복용합니다.\n\n연령, 증상에 따라 적절히 증감합니다.",
+        "warning": null,
+        "precautions": "신장애, 설사 환자는 이 약을 복용하지 마십시오.\n\n이 약을 복용하기 전에 심기능 장애, 고마그네슘혈증 환자는 의사 또는 약사와 상의하십시오.",
+        "interactions": "테트라사이클린계 항생물질을 함께 복용하지 마십시오.\n\n다량의 우유, 칼슘제제와 함께 복용 시 우유 알칼리 증후군(고칼슘혈증, 고질소혈증, 알칼리증 등)이 나타날 수 있으므로 의사 또는 약사와 상의하십시오.",
+        "sideEffects": "마그네슘 중독증상, 때때로 설사 등이 나타날 수 있습니다.",
+        "storage": "습기와 빛을 피해 실온에서 보관하십시오.\n\n어린이의 손이 닿지 않는 곳에 보관하십시오.",
+        "openedAt": "20201224",
+        "updatedAt": "2024-11-29"
+      },
+      "meta": {
+        "cached": false,
+        "stale": false,
+        "identificationAvailable": true,
+        "consumerInfoAvailable": true
+      }
+    }
+  },
+  "200403089": {
+    "data": {
+      "itemSeq": "200403089",
+      "name": "룩펠정(록소프로펜나트륨수화물)",
+      "manufacturer": "구주제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OrgEjHwC3q",
+      "identification": {
+        "itemSeq": "200403089",
+        "name": "룩펠정(록소프로펜나트륨수화물)",
+        "manufacturer": "구주제약(주)",
+        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OrgEjHwC3q",
+        "className": "해열.진통.소염제",
+        "shape": "원형",
+        "colorFront": "하양",
+        "colorBack": null,
+        "printFront": "GJ분할선LF",
+        "printBack": null,
+        "form": "나정",
+        "lineFront": "-",
+        "lineBack": null
+      },
+      "consumerInfo": null,
+      "meta": {
+        "cached": true,
+        "stale": false,
+        "identificationAvailable": true,
+        "consumerInfoAvailable": false
+      }
+    }
+  }
+}

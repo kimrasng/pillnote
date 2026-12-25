@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -75,6 +76,41 @@ void main() {
         tester,
         'test/showcase/fixtures/tylenol-detail.json',
       );
+      final catalogueDrugs = await _loadJson(
+        tester,
+        'test/showcase/fixtures/catalogue-drugs.json',
+      );
+      final catalogueDetails = await _loadJson(
+        tester,
+        'test/showcase/fixtures/catalogue-details.json',
+      );
+      Map<String, dynamic> drug(String itemSeq) =>
+          (catalogueDrugs['data'] as List)
+              .cast<Map<String, dynamic>>()
+              .firstWhere((item) => item['itemSeq'] == itemSeq);
+      Map<String, dynamic> localPill(
+        String id,
+        String itemSeq,
+        String time,
+        int stock,
+      ) {
+        final item = drug(itemSeq);
+        return {
+          'id': id,
+          'ITEM_SEQ': itemSeq,
+          'ITEM_NAME': item['name'],
+          'ENTP_NAME': item['manufacturer'],
+          'ITEM_IMAGE': item['imageUrl'],
+          'times': [time],
+          'dosage': 1,
+          'unit': '정',
+          'stock': stock,
+          'trackStock': true,
+        };
+      }
+
+      final morningName = drug('200610765')['name'] as String;
+
       final pharmacyData = await _loadJson(
         tester,
         'test/showcase/fixtures/seoul-station-pharmacies.json',
@@ -93,6 +129,7 @@ void main() {
         }
       });
       await _preloadCatalogueImages(tester, tylenolSearch);
+      await _preloadCatalogueImages(tester, catalogueDrugs);
       recorder = _ClipRecorder(
         tester,
         outputDir: shouldExport ? '$outputDir/clips' : null,
@@ -104,33 +141,9 @@ void main() {
 
       Future<void> resetLocalState({bool takenMorning = false}) async {
         final initialPills = [
-          {
-            'id': 'morning',
-            'ITEM_NAME': '아침 처방약',
-            'times': ['08:00'],
-            'dosage': 1,
-            'unit': '정',
-            'stock': 14,
-            'trackStock': true,
-          },
-          {
-            'id': 'vitamin-d',
-            'ITEM_NAME': '비타민 D',
-            'times': ['13:00'],
-            'dosage': 1,
-            'unit': '정',
-            'stock': 30,
-            'trackStock': true,
-          },
-          {
-            'id': 'evening',
-            'ITEM_NAME': '저녁 처방약',
-            'times': ['20:00'],
-            'dosage': 1,
-            'unit': '정',
-            'stock': 14,
-            'trackStock': true,
-          },
+          localPill('morning', '200610765', '08:00', 14),
+          localPill('vitamin', '197000037', '13:00', 30),
+          localPill('evening', '197400246', '20:00', 14),
         ];
         SharedPreferences.setMockInitialValues({
           'onboarding_completed': true,
@@ -153,44 +166,45 @@ void main() {
       );
       await tester.pumpAndSettle();
       final theme = Theme.of(tester.element(find.byType(NavigationBar)));
-      final verticalScrollable = find
-          .byWidgetPredicate(
-            (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-          )
-          .first;
-      expect(find.text('아침 처방약'), findsWidgets);
+      expect(find.text(morningName), findsWidgets);
 
       await recorder.start('today-home');
-      await recorder.hold(const Duration(milliseconds: 800));
-      await recorder.drag(
-        verticalScrollable,
-        const Offset(0, -180),
-        const Duration(milliseconds: 700),
-      );
-      await recorder.hold(const Duration(milliseconds: 500));
-      await recorder.drag(
-        verticalScrollable,
-        const Offset(0, 180),
-        const Duration(milliseconds: 600),
-      );
       await recorder.hold(const Duration(milliseconds: 900));
+      final dial = find
+          .byWidgetPredicate(
+            (widget) => widget is Scrollable && widget.axis == Axis.horizontal,
+          )
+          .first;
+      await recorder.drag(
+        dial,
+        const Offset(-96, 0),
+        const Duration(milliseconds: 500),
+      );
+      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.drag(
+        dial,
+        const Offset(96, 0),
+        const Duration(milliseconds: 500),
+      );
+      await recorder.hold(const Duration(milliseconds: 1000));
       await recorder.stop();
 
-      await recorder.start('record-before');
-      await recorder.hold(const Duration(milliseconds: 500));
+      await recorder.start('record-check');
+      await recorder.hold(const Duration(milliseconds: 700));
       await tester.tap(find.byKey(const ValueKey('dose-morning|08:00')));
       await recorder.hold(const Duration(milliseconds: 2600));
       expect(AppServices.instance.medications.getPills().first['stock'], 13);
       await recorder.stop();
 
-      await recorder.start('record-after');
-      await recorder.hold(const Duration(milliseconds: 400));
-      await recorder.drag(
-        verticalScrollable,
-        const Offset(0, -260),
-        const Duration(milliseconds: 800),
-      );
-      await recorder.hold(const Duration(milliseconds: 1200));
+      await recorder.start('record-stock');
+      await recorder.hold(const Duration(milliseconds: 500));
+      await recorder.scrollDown(_verticalScrollable());
+      await tester.tap(find.text(morningName));
+      await recorder.hold(const Duration(milliseconds: 1600));
+      expect(find.text('13정 남았어요'), findsOneWidget);
+      await recorder.hold(const Duration(milliseconds: 900));
+      Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+      await recorder.hold(const Duration(milliseconds: 1000));
       await recorder.stop();
 
       await recorder.start('box-list');
@@ -202,19 +216,15 @@ void main() {
         ),
       );
       await recorder.hold(const Duration(milliseconds: 1500));
-      expect(find.text('아침 처방약'), findsOneWidget);
+      expect(find.text(morningName), findsOneWidget);
       await recorder.stop();
 
       await recorder.start('box-detail');
       await recorder.hold(const Duration(milliseconds: 400));
-      await tester.tap(find.text('아침 처방약'));
+      await tester.tap(find.text(morningName));
       await recorder.hold(const Duration(milliseconds: 1500));
       expect(find.text('13정 남았어요'), findsOneWidget);
-      await recorder.drag(
-        verticalScrollable,
-        const Offset(0, -240),
-        const Duration(milliseconds: 700),
-      );
+      await recorder.scrollDown(_verticalScrollable());
       await recorder.hold(const Duration(milliseconds: 900));
       await recorder.stop();
 
@@ -231,8 +241,9 @@ void main() {
               'data': [
                 {
                   'normalizedName': '룩펠정',
-                  'status': 'not_found',
-                  'candidates': [],
+                  'status': 'matched',
+                  'bestMatch': drug('200403089'),
+                  'candidates': [drug('200403089')],
                 },
                 {
                   'normalizedName': '미오페닐정',
@@ -250,6 +261,13 @@ void main() {
           }
           if (request.url.path == '/v1/drugs/202106092') {
             return _jsonResponse(tylenolDetail);
+          }
+          final detailSeq = request.url.pathSegments.last;
+          if (request.url.path.startsWith('/v1/drugs/') &&
+              catalogueDetails.containsKey(detailSeq)) {
+            return _jsonResponse(
+              catalogueDetails[detailSeq] as Map<String, dynamic>,
+            );
           }
           if (request.url.path == '/v1/drugs/search') {
             return _jsonResponse(tylenolSearch);
@@ -292,15 +310,7 @@ void main() {
       await recorder.hold(const Duration(milliseconds: 2800));
       expect(find.text('3개 약을 찾았어요'), findsOneWidget);
       expect(find.text('3개 약 한 번에 등록'), findsOneWidget);
-      await recorder.drag(
-        find
-            .byWidgetPredicate(
-              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-            )
-            .first,
-        const Offset(0, -200),
-        const Duration(milliseconds: 700),
-      );
+      await recorder.scrollDown(_verticalScrollable());
       await recorder.hold(const Duration(milliseconds: 900));
       await recorder.stop();
 
@@ -310,15 +320,7 @@ void main() {
       await recorder.hold(const Duration(milliseconds: 1800));
       tester.element(find.byType(Pill)).markNeedsBuild();
       await recorder.hold(const Duration(milliseconds: 600));
-      await recorder.drag(
-        find
-            .byWidgetPredicate(
-              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-            )
-            .first,
-        const Offset(0, -340),
-        const Duration(milliseconds: 800),
-      );
+      await recorder.scrollDown(_verticalScrollable());
       await recorder.hold(const Duration(milliseconds: 1200));
       final savedGroup = AppServices.instance.medications.getGroups().single;
       expect(savedGroup['pillIds'], hasLength(3));
@@ -356,12 +358,7 @@ void main() {
       await tester.tap(find.textContaining('타이레놀정500밀리그람'));
       await recorder.hold(const Duration(milliseconds: 1700));
       expect(find.text('이 약 선택 · 일정 설정'), findsOneWidget);
-      await recorder.drag(
-        find.byType(Scrollable).first,
-        const Offset(0, -420),
-        const Duration(milliseconds: 900),
-      );
-      await recorder.hold(const Duration(milliseconds: 700));
+      await recorder.scrollDown(_verticalScrollable(), maxDistance: 420);
       await recorder.stop();
 
       await recorder.start('add-schedule');
@@ -386,15 +383,7 @@ void main() {
       expect(AppServices.instance.medications.getPills(), hasLength(4));
       tester.element(find.byType(Pill)).markNeedsBuild();
       await recorder.hold(const Duration(milliseconds: 500));
-      await recorder.drag(
-        find
-            .byWidgetPredicate(
-              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-            )
-            .first,
-        const Offset(0, -220),
-        const Duration(milliseconds: 700),
-      );
+      await recorder.scrollDown(_verticalScrollable());
       expect(find.textContaining('타이레놀정500밀리그람'), findsOneWidget);
       await recorder.hold(const Duration(milliseconds: 1200));
       await recorder.stop();
@@ -404,15 +393,7 @@ void main() {
       expect(find.text('내 복용 시간 알림'), findsOneWidget);
       await recorder.start('alarm-settings');
       await recorder.hold(const Duration(milliseconds: 1000));
-      await recorder.drag(
-        find
-            .byWidgetPredicate(
-              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-            )
-            .first,
-        const Offset(0, -200),
-        const Duration(milliseconds: 700),
-      );
+      await recorder.scrollDown(_verticalScrollable());
       await recorder.hold(const Duration(milliseconds: 1000));
       await recorder.stop();
 
@@ -472,15 +453,7 @@ void main() {
       expect(find.textContaining('연결됨'), findsOneWidget);
       await recorder.start('guardian-linked');
       await recorder.hold(const Duration(milliseconds: 1200));
-      await recorder.drag(
-        find
-            .byWidgetPredicate(
-              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-            )
-            .first,
-        const Offset(0, -240),
-        const Duration(milliseconds: 700),
-      );
+      await recorder.scrollDown(_verticalScrollable());
       await recorder.hold(const Duration(milliseconds: 1000));
       await recorder.stop();
 
@@ -655,6 +628,12 @@ Future<void> _preloadCatalogueImages(
   await tester.pump();
 }
 
+Finder _verticalScrollable() => find
+    .byWidgetPredicate(
+      (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+    )
+    .first;
+
 Future<void> _pumpPage(
   WidgetTester tester,
   ThemeData theme,
@@ -794,6 +773,11 @@ class _ClipRecorder {
 
   Future<void> start(String id) async {
     expect(_clip, isNull);
+    for (final element in find.byType(ScaffoldMessenger).evaluate()) {
+      ((element as StatefulElement).state as ScaffoldMessengerState)
+          .removeCurrentSnackBar();
+    }
+    await tester.pumpAndSettle();
     _clip = id;
     _frames = 0;
     _lastFrame = null;
@@ -891,6 +875,19 @@ class _ClipRecorder {
     for (var i = 0; i < count; i++) {
       await frame();
     }
+  }
+
+  Future<void> scrollDown(Finder finder, {double maxDistance = 360}) async {
+    final position = tester.state<ScrollableState>(finder).position;
+    final remaining = position.maxScrollExtent - position.pixels;
+    if (remaining < 24) return;
+    final distance = math.min(remaining, maxDistance);
+    await drag(
+      finder,
+      Offset(0, -distance),
+      Duration(milliseconds: (450 + distance * 1.4).round()),
+    );
+    await hold(const Duration(milliseconds: 700));
   }
 
   Future<void> drag(Finder finder, Offset offset, Duration duration) async {
