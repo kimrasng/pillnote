@@ -246,17 +246,17 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
     ),
     steps: [
       ShowcaseStepSpec.clip(
-        id: 'record-before',
-        caption: LocalizedText(
-          ko: '복용 전 오늘의 일정',
-          en: 'Scheduled dose before taking',
-        ),
-      ),
-      ShowcaseStepSpec.clip(
-        id: 'record-after',
+        id: 'record-check',
         caption: LocalizedText(
           ko: '체크 한 번으로 복용 완료',
           en: 'Recorded with a single tap',
+        ),
+      ),
+      ShowcaseStepSpec.clip(
+        id: 'record-stock',
+        caption: LocalizedText(
+          ko: '복용한 만큼 남은 수량 반영',
+          en: 'Remaining supply updates',
         ),
       ),
     ],
