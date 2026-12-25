@@ -10,8 +10,8 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/sync_web_showcase.sh [options]
 
-Captures live Flutter widget screenshots from pillnote and syncs showcase.json
-plus screen assets directly into pillnoteweb.
+Records the real Flutter app walk-throughs from pillnote as video clips and
+syncs showcase.json plus clip assets directly into pillnoteweb.
 
 Options:
   --target <dir>     Path to pillnoteweb repository (default: ../pillnoteweb)
@@ -62,11 +62,9 @@ if [[ -z "$FLUTTER_BIN" ]]; then
   fi
 fi
 
-IMAGE_EXT="png"
-USE_CWEBP=0
-if command -v cwebp >/dev/null 2>&1; then
-  IMAGE_EXT="webp"
-  USE_CWEBP=1
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "ffmpeg is required to encode showcase clips." >&2
+  exit 1
 fi
 
 APP_VERSION="$VERSION_OVERRIDE"
@@ -79,13 +77,12 @@ SOURCE_COMMIT="$(git -C "$MOBILE_ROOT" rev-parse HEAD)"
 STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pillnote-showcase-sync.XXXXXX")"
 trap 'rm -rf "$STAGING_DIR"' EXIT
 
-echo "Capturing PillNote showcase screens (v${APP_VERSION}, ${SOURCE_COMMIT})..."
+echo "Recording PillNote showcase clips (v${APP_VERSION}, ${SOURCE_COMMIT})..."
 (
   cd "$MOBILE_ROOT"
   SHOWCASE_OUT_DIR="$STAGING_DIR" \
   SHOWCASE_APP_VERSION="$APP_VERSION" \
   SHOWCASE_SOURCE_COMMIT="$SOURCE_COMMIT" \
-  SHOWCASE_IMAGE_EXT="$IMAGE_EXT" \
   "$FLUTTER_BIN" test test/showcase/showcase_capture_test.dart
 )
 
@@ -94,30 +91,21 @@ if [[ ! -f "$STAGING_DIR/showcase.json" ]]; then
   exit 1
 fi
 
-DEST_SCREENS="$TARGET_WEB_DIR/public/showcase/screens"
 DEST_MANIFEST="$TARGET_WEB_DIR/src/generated/showcase.json"
 shopt -s nullglob
-screens=("$STAGING_DIR"/screens/*.png)
-if [[ ${#screens[@]} -eq 0 ]]; then
-  echo "No showcase screens were generated." >&2
+DEST_CLIPS="$TARGET_WEB_DIR/public/showcase/clips"
+clips=("$STAGING_DIR"/clips/*.mp4)
+if [[ ${#clips[@]} -eq 0 ]]; then
+  echo "No showcase clips were generated." >&2
   exit 1
 fi
-if [[ "$USE_CWEBP" -eq 1 ]]; then
-  for png in "${screens[@]}"; do
-    cwebp -quiet -q 92 -m 6 "$png" -o "${png%.png}.webp"
-  done
-fi
+mkdir -p "$DEST_CLIPS"
+rm -f -- "$DEST_CLIPS"/*.mp4 "$DEST_CLIPS"/*.jpg
+cp "$STAGING_DIR"/clips/*.mp4 "$STAGING_DIR"/clips/*.jpg "$DEST_CLIPS/"
 
-mkdir -p "$DEST_SCREENS" "$(dirname "$DEST_MANIFEST")"
-cp "$STAGING_DIR"/screens/*."$IMAGE_EXT" "$DEST_SCREENS/"
-
+mkdir -p "$(dirname "$DEST_MANIFEST")"
 cp "$STAGING_DIR/showcase.json" "$DEST_MANIFEST"
+rm -rf -- "$TARGET_WEB_DIR/public/showcase/screens"
 
-for asset in "$DEST_SCREENS"/*.png "$DEST_SCREENS"/*.webp; do
-  name="${asset##*/}"
-  if [[ "$name" != *."$IMAGE_EXT" || ! -f "$STAGING_DIR/screens/$name" ]]; then
-    rm -- "$asset"
-  fi
-done
-TOTAL_SIZE="$(du -sh "$DEST_SCREENS" | awk '{print $1}')"
-echo "Synced ${#screens[@]} screens (${IMAGE_EXT}, ${TOTAL_SIZE}) and showcase.json -> ${TARGET_WEB_DIR}"
+TOTAL_SIZE="$(du -sh "$DEST_CLIPS" | awk '{print $1}')"
+echo "Synced ${#clips[@]} clips (${TOTAL_SIZE}) and showcase.json -> ${TARGET_WEB_DIR}"
