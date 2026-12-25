@@ -40,7 +40,7 @@ class ShowcaseAttribution {
   Map<String, String> toJson() => {'label': label, 'url': url};
 }
 
-enum ShowcaseStepKind { image, notification }
+enum ShowcaseStepKind { image, notification, clip }
 
 class ShowcaseStepSpec {
   const ShowcaseStepSpec.image({
@@ -49,6 +49,11 @@ class ShowcaseStepSpec {
     this.durationMs = 3800,
   }) : kind = ShowcaseStepKind.image,
        notificationVariant = null;
+
+  const ShowcaseStepSpec.clip({required this.id, required this.caption})
+    : kind = ShowcaseStepKind.clip,
+      notificationVariant = null,
+      durationMs = 0;
 
   const ShowcaseStepSpec.notification({
     required this.id,
@@ -63,13 +68,22 @@ class ShowcaseStepSpec {
   final LocalizedText caption;
   final int durationMs;
 
-  Map<String, dynamic> toJson({String imageExt = 'png'}) => {
+  Map<String, dynamic> toJson({
+    String imageExt = 'png',
+    Map<String, int> clipDurationsMs = const {},
+  }) => {
     'id': id,
     'kind': kind.name,
     if (kind == ShowcaseStepKind.image)
       'src': '/showcase/screens/$id.$imageExt',
+    if (kind == ShowcaseStepKind.clip) ...{
+      'src': '/showcase/clips/$id.mp4',
+      'poster': '/showcase/clips/$id.jpg',
+    },
     if (notificationVariant != null) 'variant': notificationVariant,
-    'durationMs': durationMs,
+    'durationMs': kind == ShowcaseStepKind.clip
+        ? (clipDurationsMs[id] ?? 0) + 1200
+        : durationMs,
     'caption': caption.toJson(),
   };
 }
@@ -93,13 +107,19 @@ class ShowcaseFeatureSpec {
   final LocalizedText? badge;
   final ShowcaseAttribution? attribution;
 
-  Map<String, dynamic> toJson({String imageExt = 'png'}) => {
+  Map<String, dynamic> toJson({
+    String imageExt = 'png',
+    Map<String, int> clipDurationsMs = const {},
+  }) => {
     'id': id,
     'statusTime': statusTime,
     if (badge != null) 'badge': badge!.toJson(),
     if (attribution != null) 'attribution': attribution!.toJson(),
     'copy': {'ko': ko.toJson(), 'en': en.toJson()},
-    'steps': [for (final step in steps) step.toJson(imageExt: imageExt)],
+    'steps': [
+      for (final step in steps)
+        step.toJson(imageExt: imageExt, clipDurationsMs: clipDurationsMs),
+    ],
   };
 }
 
@@ -124,10 +144,9 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
       detail: "Today's doses, from morning to evening.",
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'today-home',
         caption: LocalizedText(ko: '오늘의 복용 일정', en: "Today's schedule"),
-        durationMs: 4200,
       ),
     ],
   ),
@@ -149,29 +168,26 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
       detail: 'On-device OCR plus drug matching for fast multi-drug setup.',
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'prescription-entry',
         caption: LocalizedText(
           ko: '약 추가에서 처방전·약봉투 스캔',
           en: 'Start prescription scan from Add medication',
         ),
-        durationMs: 3200,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'prescription-review',
         caption: LocalizedText(
           ko: '인식된 약과 복용 일정 검토',
           en: 'Review recognized drugs and schedules',
         ),
-        durationMs: 4800,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'prescription-saved',
         caption: LocalizedText(
           ko: '처방약 그룹으로 한 번에 등록 완료',
           en: 'Saved together as a prescription group',
         ),
-        durationMs: 3600,
       ),
     ],
   ),
@@ -192,26 +208,23 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
       detail: 'Choose your medication from real catalogue results.',
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'add-search',
         caption: LocalizedText(ko: '의약품 이름으로 검색', en: 'Search by drug name'),
-        durationMs: 3400,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'add-drug-info',
         caption: LocalizedText(
           ko: '효능·복용법·주의사항 확인',
           en: 'Check drug details and guidance',
         ),
-        durationMs: 3600,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'add-schedule',
         caption: LocalizedText(
           ko: '복용 시간·기간 설정',
           en: 'Set dose times and duration',
         ),
-        durationMs: 3600,
       ),
     ],
   ),
@@ -232,21 +245,19 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
       detail: 'A simple check keeps your dose history up to date.',
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'record-before',
         caption: LocalizedText(
           ko: '복용 전 오늘의 일정',
           en: 'Scheduled dose before taking',
         ),
-        durationMs: 3200,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'record-after',
         caption: LocalizedText(
           ko: '체크 한 번으로 복용 완료',
           en: 'Recorded with a single tap',
         ),
-        durationMs: 3800,
       ),
     ],
   ),
@@ -267,21 +278,19 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
       detail: 'Your remaining supply updates with each dose.',
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'box-list',
         caption: LocalizedText(
           ko: '등록된 약과 남은 수량',
           en: 'Registered medications and supply',
         ),
-        durationMs: 3600,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'box-detail',
         caption: LocalizedText(
           ko: '내 약 상세·수량 관리',
           en: 'Medication detail and supply',
         ),
-        durationMs: 3800,
       ),
     ],
   ),
@@ -313,13 +322,12 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
         ),
         durationMs: 4000,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'alarm-settings',
         caption: LocalizedText(
           ko: '앱 내 복용 시간 알림 설정',
           en: 'In-app dose reminder settings',
         ),
-        durationMs: 3800,
       ),
     ],
   ),
@@ -342,13 +350,12 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
           'Check-in alerts require sign-in, accepted invitation, and notifications.',
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'guardian-linked',
         caption: LocalizedText(
           ko: '연결된 보호자 관리',
           en: 'Manage connected caregiver',
         ),
-        durationMs: 3800,
       ),
       ShowcaseStepSpec.notification(
         id: 'guardian-notification',
@@ -382,21 +389,19 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
       detail: 'Locations and contacts for 15 pharmacies near Seoul Station.',
     ),
     steps: [
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'pharmacy-map',
         caption: LocalizedText(
           ko: '지도에서 주변 약국 검색',
           en: 'Search nearby pharmacies on the map',
         ),
-        durationMs: 3800,
       ),
-      ShowcaseStepSpec.image(
+      ShowcaseStepSpec.clip(
         id: 'pharmacy-detail',
         caption: LocalizedText(
           ko: '약국 상세 정보·전화·지도 연결',
           en: 'Pharmacy details, call, and map links',
         ),
-        durationMs: 3800,
       ),
     ],
   ),
@@ -407,6 +412,7 @@ Map<String, dynamic> buildShowcaseManifest({
   required String sourceCommit,
   required DateTime generatedAt,
   String imageExt = 'png',
+  Map<String, int> clipDurationsMs = const {},
 }) => {
   'schemaVersion': 1,
   'generatedAt': generatedAt.toUtc().toIso8601String(),
@@ -417,6 +423,7 @@ Map<String, dynamic> buildShowcaseManifest({
     'height': showcaseViewportHeight,
   },
   'features': [
-    for (final feature in showcaseFeatures) feature.toJson(imageExt: imageExt),
+    for (final feature in showcaseFeatures)
+      feature.toJson(imageExt: imageExt, clipDurationsMs: clipDurationsMs),
   ],
 };

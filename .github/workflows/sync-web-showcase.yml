@@ -59,8 +59,8 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pillnoteweb/package-lock.json
 
-      - name: Install WebP encoder
-        run: sudo apt-get update && sudo apt-get install -y webp
+      - name: Install video encoder
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Install Flutter packages
         working-directory: pillnote
@@ -91,13 +91,14 @@ jobs:
           branch: chore/sync-showcase
           add-paths: |
             src/generated/showcase.json
-            public/showcase/screens/
+            public/showcase/
+            public/showcase/clips/
           delete-branch: true
           commit-message: "chore: sync showcase from pillnote (${{ github.sha }})"
           title: "chore: sync app showcase from pillnote"
           body: |
             Automated showcase sync triggered from `kimrasng/pillnote` (`${{ github.sha }}`).
 
-            - Regenerated real Flutter app screenshots from `test/showcase/showcase_capture_test.dart`
-            - Updated `src/generated/showcase.json` and `public/showcase/screens/*`
+            - Re-recorded real Flutter app walk-through clips from `test/showcase/showcase_capture_test.dart`
+            - Updated `src/generated/showcase.json` and `public/showcase/clips/*`
             - Verified `npm test` and `npm run build` on `pillnoteweb`
