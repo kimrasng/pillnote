@@ -1,0 +1,64 @@
+{
+  "data": [
+    {
+      "itemSeq": "200610765",
+      "name": "지르텍정(세티리진염산염)",
+      "manufacturer": "한국유씨비제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1Pe072ka2fV",
+      "className": "항히스타민제",
+      "shape": "장방형",
+      "colorFront": "하양",
+      "colorBack": null,
+      "printFront": "Z분할선Z",
+      "printBack": null,
+      "form": "필름코팅정",
+      "lineFront": "-",
+      "lineBack": null
+    },
+    {
+      "itemSeq": "197000037",
+      "name": "아로나민골드정",
+      "manufacturer": "일동제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/154609810414600027",
+      "className": "혼합비타민제(비타민AD 혼합제제를 제외)",
+      "shape": "타원형",
+      "colorFront": "빨강",
+      "colorBack": null,
+      "printFront": "Aro-G",
+      "printBack": "Aro-G",
+      "form": "필름코팅정",
+      "lineFront": null,
+      "lineBack": null
+    },
+    {
+      "itemSeq": "197400246",
+      "name": "마그밀정(수산화마그네슘)",
+      "manufacturer": "삼남제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OZiugAPfPm",
+      "className": "제산제",
+      "shape": "원형",
+      "colorFront": "하양",
+      "colorBack": null,
+      "printFront": "마크",
+      "printBack": "마크",
+      "form": "나정",
+      "lineFront": null,
+      "lineBack": null
+    },
+    {
+      "itemSeq": "200403089",
+      "name": "룩펠정(록소프로펜나트륨수화물)",
+      "manufacturer": "구주제약(주)",
+      "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OrgEjHwC3q",
+      "className": "해열.진통.소염제",
+      "shape": "원형",
+      "colorFront": "하양",
+      "colorBack": null,
+      "printFront": "GJ분할선LF",
+      "printBack": null,
+      "form": "나정",
+      "lineFront": "-",
+      "lineBack": null
+    }
+  ]
+}
