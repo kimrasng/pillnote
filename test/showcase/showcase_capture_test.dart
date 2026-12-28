@@ -169,24 +169,7 @@ void main() {
       expect(find.text(morningName), findsWidgets);
 
       await recorder.start('today-home');
-      await recorder.hold(const Duration(milliseconds: 900));
-      final dial = find
-          .byWidgetPredicate(
-            (widget) => widget is Scrollable && widget.axis == Axis.horizontal,
-          )
-          .first;
-      await recorder.drag(
-        dial,
-        const Offset(-96, 0),
-        const Duration(milliseconds: 500),
-      );
-      await recorder.hold(const Duration(milliseconds: 1000));
-      await recorder.drag(
-        dial,
-        const Offset(96, 0),
-        const Duration(milliseconds: 500),
-      );
-      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.hold(const Duration(milliseconds: 2400));
       await recorder.stop();
 
       await recorder.start('record-check');
@@ -194,17 +177,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('dose-morning|08:00')));
       await recorder.hold(const Duration(milliseconds: 2600));
       expect(AppServices.instance.medications.getPills().first['stock'], 13);
-      await recorder.stop();
-
-      await recorder.start('record-stock');
-      await recorder.hold(const Duration(milliseconds: 500));
-      await recorder.scrollDown(_verticalScrollable());
-      await tester.tap(find.text(morningName));
-      await recorder.hold(const Duration(milliseconds: 1600));
-      expect(find.text('13정 남았어요'), findsOneWidget);
-      await recorder.hold(const Duration(milliseconds: 900));
-      Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-      await recorder.hold(const Duration(milliseconds: 1000));
       await recorder.stop();
 
       await recorder.start('box-list');
@@ -224,8 +196,7 @@ void main() {
       await tester.tap(find.text(morningName));
       await recorder.hold(const Duration(milliseconds: 1500));
       expect(find.text('13정 남았어요'), findsOneWidget);
-      await recorder.scrollDown(_verticalScrollable());
-      await recorder.hold(const Duration(milliseconds: 900));
+      await recorder.hold(const Duration(milliseconds: 1300));
       await recorder.stop();
 
       // 2. Prescription scan (entry -> review -> saved prescription group)
@@ -392,9 +363,7 @@ void main() {
       await _pumpPage(tester, theme, const DoseReminders());
       expect(find.text('내 복용 시간 알림'), findsOneWidget);
       await recorder.start('alarm-settings');
-      await recorder.hold(const Duration(milliseconds: 1000));
-      await recorder.scrollDown(_verticalScrollable());
-      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.hold(const Duration(milliseconds: 2400));
       await recorder.stop();
 
       // 5. Caregiver link (real Pushalarm widget with isolated mocks)
@@ -452,9 +421,7 @@ void main() {
       );
       expect(find.textContaining('연결됨'), findsOneWidget);
       await recorder.start('guardian-linked');
-      await recorder.hold(const Duration(milliseconds: 1200));
-      await recorder.scrollDown(_verticalScrollable());
-      await recorder.hold(const Duration(milliseconds: 1000));
+      await recorder.hold(const Duration(milliseconds: 2400));
       await recorder.stop();
 
       // 6. Nearby pharmacies (real Distanc widget with offline Seoul Station tiles)

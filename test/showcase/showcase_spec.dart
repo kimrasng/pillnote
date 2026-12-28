@@ -248,13 +248,6 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
           en: 'Recorded with a single tap',
         ),
       ),
-      ShowcaseStepSpec.clip(
-        id: 'record-stock',
-        caption: LocalizedText(
-          ko: '복용한 만큼 남은 수량 반영',
-          en: 'Remaining supply updates',
-        ),
-      ),
     ],
   ),
   ShowcaseFeatureSpec(
