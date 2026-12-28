@@ -95,7 +95,6 @@ class ShowcaseFeatureSpec {
     required this.en,
     required this.steps,
     this.statusTime = '9:41',
-    this.badge,
     this.attribution,
   });
 
@@ -104,7 +103,6 @@ class ShowcaseFeatureSpec {
   final FeatureCopy en;
   final List<ShowcaseStepSpec> steps;
   final String statusTime;
-  final LocalizedText? badge;
   final ShowcaseAttribution? attribution;
 
   Map<String, dynamic> toJson({
@@ -113,7 +111,6 @@ class ShowcaseFeatureSpec {
   }) => {
     'id': id,
     'statusTime': statusTime,
-    if (badge != null) 'badge': badge!.toJson(),
     if (attribution != null) 'attribution': attribution!.toJson(),
     'copy': {'ko': ko.toJson(), 'en': en.toJson()},
     'steps': [
@@ -152,7 +149,6 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
   ),
   ShowcaseFeatureSpec(
     id: 'prescription',
-    badge: LocalizedText(ko: 'NEW', en: 'NEW'),
     ko: FeatureCopy(
       label: '처방전 스캔',
       title: '처방전·약봉투를 찍으면,\n약과 일정을 한 번에.',
