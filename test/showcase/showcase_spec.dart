@@ -31,15 +31,6 @@ class FeatureCopy {
   };
 }
 
-class ShowcaseAttribution {
-  const ShowcaseAttribution({required this.label, required this.url});
-
-  final String label;
-  final String url;
-
-  Map<String, String> toJson() => {'label': label, 'url': url};
-}
-
 enum ShowcaseStepKind { image, notification, clip }
 
 class ShowcaseStepSpec {
@@ -95,7 +86,6 @@ class ShowcaseFeatureSpec {
     required this.en,
     required this.steps,
     this.statusTime = '9:41',
-    this.attribution,
   });
 
   final String id;
@@ -103,7 +93,6 @@ class ShowcaseFeatureSpec {
   final FeatureCopy en;
   final List<ShowcaseStepSpec> steps;
   final String statusTime;
-  final ShowcaseAttribution? attribution;
 
   Map<String, dynamic> toJson({
     String imageExt = 'png',
@@ -111,7 +100,6 @@ class ShowcaseFeatureSpec {
   }) => {
     'id': id,
     'statusTime': statusTime,
-    if (attribution != null) 'attribution': attribution!.toJson(),
     'copy': {'ko': ko.toJson(), 'en': en.toJson()},
     'steps': [
       for (final step in steps)
@@ -359,10 +347,6 @@ const showcaseFeatures = <ShowcaseFeatureSpec>[
   ),
   ShowcaseFeatureSpec(
     id: 'pharmacy',
-    attribution: ShowcaseAttribution(
-      label: '© OpenStreetMap contributors',
-      url: 'https://www.openstreetmap.org/copyright',
-    ),
     ko: FeatureCopy(
       label: '주변 약국',
       title: '가까운 약국도,\nPillNote에서.',
