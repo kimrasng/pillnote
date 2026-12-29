@@ -82,7 +82,7 @@ class ShowcaseStepSpec {
     },
     if (notificationVariant != null) 'variant': notificationVariant,
     'durationMs': kind == ShowcaseStepKind.clip
-        ? (clipDurationsMs[id] ?? 0) + 1200
+        ? (clipDurationsMs[id] ?? 0) + 400
         : durationMs,
     'caption': caption.toJson(),
   };

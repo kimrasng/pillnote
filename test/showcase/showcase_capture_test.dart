@@ -161,9 +161,7 @@ void main() {
       await resetLocalState();
       addTearDown(() => AppServices.instance.dispose());
 
-      await tester.pumpWidget(
-        const RepaintBoundary(key: _captureKey, child: MyApp()),
-      );
+      await tester.pumpWidget(_captureShell(const MyApp()));
       await tester.pumpAndSettle();
       final theme = Theme.of(tester.element(find.byType(NavigationBar)));
       expect(find.text(morningName), findsWidgets);
@@ -174,14 +172,14 @@ void main() {
 
       await recorder.start('record-check');
       await recorder.hold(const Duration(milliseconds: 700));
-      await tester.tap(find.byKey(const ValueKey('dose-morning|08:00')));
+      await recorder.tap(find.byKey(const ValueKey('dose-morning|08:00')));
       await recorder.hold(const Duration(milliseconds: 2600));
       expect(AppServices.instance.medications.getPills().first['stock'], 13);
       await recorder.stop();
 
       await recorder.start('box-list');
       await recorder.hold(const Duration(milliseconds: 500));
-      await tester.tap(
+      await recorder.tap(
         find.descendant(
           of: find.byType(NavigationBar),
           matching: find.text('내 약 상자'),
@@ -193,7 +191,7 @@ void main() {
 
       await recorder.start('box-detail');
       await recorder.hold(const Duration(milliseconds: 400));
-      await tester.tap(find.text(morningName));
+      await recorder.tap(find.text(morningName));
       await recorder.hold(const Duration(milliseconds: 1500));
       expect(find.text('13정 남았어요'), findsOneWidget);
       await recorder.hold(const Duration(milliseconds: 1300));
@@ -261,11 +259,14 @@ void main() {
 
       await recorder.start('prescription-entry');
       await recorder.hold(const Duration(milliseconds: 600));
-      pillNavigator.push<void>(
-        MaterialPageRoute(
-          builder: (_) => Pillsearch(
-            apiClient: prescriptionApi,
-            ocrService: prescriptionService,
+      await recorder.tap(
+        find.text('약 추가'),
+        instead: () => pillNavigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) => Pillsearch(
+              apiClient: prescriptionApi,
+              ocrService: prescriptionService,
+            ),
           ),
         ),
       );
@@ -275,9 +276,9 @@ void main() {
 
       await recorder.start('prescription-review');
       await recorder.hold(const Duration(milliseconds: 300));
-      await tester.tap(scanEntry);
+      await recorder.tap(scanEntry);
       await recorder.hold(const Duration(milliseconds: 1000));
-      await tester.tap(find.text('앨범에서 사진 선택'));
+      await recorder.tap(find.text('앨범에서 사진 선택'));
       await recorder.hold(const Duration(milliseconds: 2800));
       expect(find.text('3개 약을 찾았어요'), findsOneWidget);
       expect(find.text('3개 약 한 번에 등록'), findsOneWidget);
@@ -287,7 +288,7 @@ void main() {
 
       await recorder.start('prescription-saved');
       await recorder.hold(const Duration(milliseconds: 300));
-      await tester.tap(find.text('3개 약 한 번에 등록'));
+      await recorder.tap(find.text('3개 약 한 번에 등록'));
       await recorder.hold(const Duration(milliseconds: 1800));
       tester.element(find.byType(Pill)).markNeedsBuild();
       await recorder.hold(const Duration(milliseconds: 600));
@@ -303,13 +304,16 @@ void main() {
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       await recorder.start('add-search');
       await recorder.hold(const Duration(milliseconds: 700));
-      navigator.push<void>(
-        MaterialPageRoute(
-          builder: (_) => Pillsearch(apiClient: prescriptionApi),
+      await recorder.tap(
+        find.text('약 추가'),
+        instead: () => navigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) => Pillsearch(apiClient: prescriptionApi),
+          ),
         ),
       );
       await recorder.hold(const Duration(milliseconds: 900));
-      await tester.tap(find.byType(TextField).first);
+      await recorder.tap(find.byType(TextField).first);
       await recorder.hold(const Duration(milliseconds: 400));
       const query = '타이레놀';
       for (var length = 1; length <= query.length; length++) {
@@ -326,17 +330,17 @@ void main() {
 
       await recorder.start('add-drug-info');
       await recorder.hold(const Duration(milliseconds: 500));
-      await tester.tap(find.textContaining('타이레놀정500밀리그람'));
+      await recorder.tap(find.textContaining('타이레놀정500밀리그람'));
       await recorder.hold(const Duration(milliseconds: 1700));
       expect(find.text('이 약 선택 · 일정 설정'), findsOneWidget);
-      await recorder.scrollDown(_verticalScrollable(), maxDistance: 420);
+      await recorder.hold(const Duration(milliseconds: 1500));
       await recorder.stop();
 
       await recorder.start('add-schedule');
       await recorder.hold(const Duration(milliseconds: 300));
-      await tester.tap(find.text('이 약 선택 · 일정 설정'));
+      await recorder.tap(find.text('이 약 선택 · 일정 설정'));
       await recorder.hold(const Duration(milliseconds: 1200));
-      await tester.tap(find.text('시간 추가'));
+      await recorder.tap(find.text('시간 추가'));
       await recorder.hold(const Duration(milliseconds: 1000));
       await recorder.drag(
         find.byType(CupertinoPicker).at(1),
@@ -344,12 +348,12 @@ void main() {
         const Duration(milliseconds: 600),
       );
       await recorder.hold(const Duration(milliseconds: 700));
-      await tester.tap(find.text('확인'));
+      await recorder.tap(find.text('확인'));
       await recorder.hold(const Duration(milliseconds: 1000));
-      await tester.tap(find.text('등록하기'));
+      await recorder.tap(find.text('등록하기'));
       await recorder.hold(const Duration(milliseconds: 1600));
       expect(find.text('등록 완료'), findsWidgets);
-      await tester.tap(find.text('완료'));
+      await recorder.tap(find.text('완료'));
       await recorder.hold(const Duration(milliseconds: 700));
       expect(AppServices.instance.medications.getPills(), hasLength(4));
       tester.element(find.byType(Pill)).markNeedsBuild();
@@ -445,7 +449,7 @@ void main() {
       );
       await recorder.start('pharmacy-map');
       await recorder.hold(const Duration(milliseconds: 800));
-      await tester.tap(find.text('이 지역 약국 찾기'));
+      await recorder.tap(find.text('이 지역 약국 찾기'));
       await recorder.hold(const Duration(milliseconds: 2200));
       expect(find.text('센츄럴팜약국'), findsOneWidget);
       await recorder.stop();
@@ -454,7 +458,7 @@ void main() {
       await recorder.hold(const Duration(milliseconds: 300));
       await tester.ensureVisible(find.text('센츄럴팜약국').last);
       await recorder.hold(const Duration(milliseconds: 300));
-      await tester.tap(find.text('센츄럴팜약국').last);
+      await recorder.tap(find.text('센츄럴팜약국').last);
       await recorder.hold(const Duration(milliseconds: 1800));
       expect(find.text('02-393-5505'), findsOneWidget);
       await recorder.stop();
@@ -610,9 +614,8 @@ Future<void> _pumpPage(
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpAndSettle();
   await tester.pumpWidget(
-    RepaintBoundary(
-      key: _captureKey,
-      child: MaterialApp(
+    _captureShell(
+      MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: theme,
         locale: const Locale('ko', 'KR'),
@@ -723,12 +726,80 @@ class _DecodedTileImage extends ImageProvider<_DecodedTileImage> {
   int get hashCode => key.hashCode;
 }
 
+final _touch = ValueNotifier<_Touch?>(null);
+
+class _Touch {
+  const _Touch(this.position, this.down, this.age);
+
+  final Offset position;
+  final bool down;
+  final int age;
+}
+
+class _TouchPainter extends CustomPainter {
+  _TouchPainter() : super(repaint: _touch);
+
+  static const _radius = 20.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final touch = _touch.value;
+    if (touch == null) return;
+    final double radius;
+    final double opacity;
+    if (touch.down) {
+      final progress = Curves.easeOut.transform(math.min(touch.age / 8, 1));
+      radius = _radius * (0.6 + 0.4 * progress);
+      opacity = 1;
+    } else {
+      final progress = Curves.easeOut.transform(math.min(touch.age / 22, 1));
+      radius = _radius + 16 * progress;
+      opacity = 1 - progress;
+    }
+    canvas
+      ..drawCircle(
+        touch.position,
+        radius,
+        Paint()..color = Color.fromRGBO(0, 0, 0, 0.28 * opacity),
+      )
+      ..drawCircle(
+        touch.position,
+        radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = Color.fromRGBO(255, 255, 255, 0.9 * opacity),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_TouchPainter oldDelegate) => false;
+}
+
+Widget _captureShell(Widget child) => RepaintBoundary(
+  key: _captureKey,
+  child: Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        IgnorePointer(
+          child: SizedBox.expand(child: CustomPaint(painter: _TouchPainter())),
+        ),
+      ],
+    ),
+  ),
+);
+
 class _ClipRecorder {
   _ClipRecorder(this.tester, {this.outputDir});
 
-  static const frameInterval = Duration(microseconds: 33333);
-  static const framesPerSecond = 30;
+  static const frameInterval = Duration(microseconds: 16667);
+  static const framesPerSecond = 60;
   static const pixelRatio = 2.0;
+  static const _pressFrames = 8;
+  static const _releaseFrames = 22;
 
   final WidgetTester tester;
   final String? outputDir;
@@ -737,6 +808,9 @@ class _ClipRecorder {
   int _frames = 0;
   Process? _encoder;
   Uint8List? _lastFrame;
+  Offset? _touchPosition;
+  bool _touchDown = false;
+  int _touchAge = 0;
 
   Future<void> start(String id) async {
     expect(_clip, isNull);
@@ -745,6 +819,8 @@ class _ClipRecorder {
           .removeCurrentSnackBar();
     }
     await tester.pumpAndSettle();
+    _touchPosition = null;
+    _touch.value = null;
     _clip = id;
     _frames = 0;
     _lastFrame = null;
@@ -771,9 +847,9 @@ class _ClipRecorder {
         '-c:v',
         'libx264',
         '-preset',
-        'slow',
+        'medium',
         '-crf',
-        '20',
+        '21',
         '-pix_fmt',
         'yuv420p',
         '-movflags',
@@ -810,12 +886,27 @@ class _ClipRecorder {
     });
   }
 
+  void _advanceTouch() {
+    final position = _touchPosition;
+    if (position == null) return;
+    _touchAge++;
+    if (!_touchDown && _touchAge > _releaseFrames) {
+      _touchPosition = null;
+      _touch.value = null;
+      return;
+    }
+    _touch.value = _Touch(position, _touchDown, _touchAge);
+  }
+
   Future<void> frame() async {
+    _advanceTouch();
+    final pending = tester.binding.hasScheduledFrame;
     await tester.pump(frameInterval);
     final encoder = _encoder;
     if (encoder != null) {
-      final unchanged = !tester.binding.hasScheduledFrame && _lastFrame != null;
-      if (!unchanged) {
+      final changed =
+          pending || tester.binding.hasScheduledFrame || _lastFrame == null;
+      if (changed) {
         final boundary =
             tester.renderObject(find.byKey(_captureKey))
                 as RenderRepaintBoundary;
@@ -844,6 +935,26 @@ class _ClipRecorder {
     }
   }
 
+  Future<void> tap(Finder finder, {VoidCallback? instead}) async {
+    final position = tester.getCenter(finder);
+    _touchPosition = position;
+    _touchDown = true;
+    _touchAge = 0;
+    final gesture = instead == null
+        ? await tester.startGesture(position)
+        : null;
+    for (var i = 0; i < _pressFrames; i++) {
+      await frame();
+    }
+    _touchDown = false;
+    _touchAge = 0;
+    if (gesture != null) {
+      await gesture.up();
+    } else {
+      instead!();
+    }
+  }
+
   Future<void> scrollDown(Finder finder, {double maxDistance = 360}) async {
     final position = tester.state<ScrollableState>(finder).position;
     final remaining = position.maxScrollExtent - position.pixels;
@@ -858,13 +969,26 @@ class _ClipRecorder {
   }
 
   Future<void> drag(Finder finder, Offset offset, Duration duration) async {
-    final gesture = await tester.startGesture(tester.getCenter(finder));
-    final count = (duration.inMicroseconds / frameInterval.inMicroseconds)
-        .round();
-    for (var i = 0; i < count; i++) {
-      await gesture.moveBy(offset / count.toDouble());
+    final start = tester.getCenter(finder);
+    final gesture = await tester.startGesture(start);
+    _touchPosition = start;
+    _touchDown = true;
+    _touchAge = 0;
+    for (var i = 0; i < 4; i++) {
       await frame();
     }
+    final count = (duration.inMicroseconds / frameInterval.inMicroseconds)
+        .round();
+    final step = offset / count.toDouble();
+    var current = start;
+    for (var i = 0; i < count; i++) {
+      current += step;
+      _touchPosition = current;
+      await gesture.moveBy(step);
+      await frame();
+    }
+    _touchDown = false;
+    _touchAge = 0;
     await gesture.up();
   }
 }
